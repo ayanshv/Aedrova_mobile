@@ -3,8 +3,8 @@ import UIKit
 
 /// One type scale for the whole app. Every size follows Dynamic Type.
 enum MobileType {
-    static let screenTitle = Font.system(.largeTitle, design: .rounded, weight: .bold)
-    static let workspaceTitle = Font.system(.title2, design: .rounded, weight: .bold)
+    static let screenTitle = Font.system(.largeTitle, weight: .bold)
+    static let workspaceTitle = Font.system(.title2, weight: .bold)
     static let headerTitle = Font.system(.headline, weight: .semibold)
     static let rowTitle = Font.system(.callout, weight: .medium)
     static let message = Font.system(.callout)

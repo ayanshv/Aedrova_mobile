@@ -210,7 +210,7 @@ struct ConversationList: View {
                 Section {
                     HStack(spacing: 14) {
                         Text(initials(workspace.name))
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(width: 54, height: 54)
                             .background(WorkspacePalette.gradient(for: workspace.id),
@@ -409,7 +409,7 @@ struct ConversationList: View {
     @ViewBuilder private func conversationTile(_ conversation: Conversation, title: String, direct: Bool) -> some View {
         if direct {
             Text(initials(title))
-                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .background(WorkspacePalette.gradient(for: conversation.id), in: Circle())

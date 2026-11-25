@@ -58,7 +58,7 @@ struct WorkspaceHeroCard: View {
         Button(action: open) {
             HStack(spacing: 16) {
                 Text(initials)
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 58, height: 58)
                     .background(WorkspacePalette.gradient(for: workspace.id), in: RoundedRectangle(cornerRadius: 18))
@@ -119,7 +119,7 @@ struct WorkspaceRowCard: View {
         Button(action: open) {
             HStack(spacing: 14) {
                 Text(initials)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 48, height: 48)
                     .background(WorkspacePalette.gradient(for: workspace.id), in: RoundedRectangle(cornerRadius: 15))
