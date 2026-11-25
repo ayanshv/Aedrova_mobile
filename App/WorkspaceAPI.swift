@@ -279,7 +279,14 @@ actor WorkspaceAPI {
         return code
     }
 
-    func beginSignOut() -> Task<Void, Error>? {
+    func registerPushDevice(token: String) async throws {
+        let body: [String: Any] = ["p_token": token, "p_environment": PushEnvironment.current,
+                                   "p_bundle": Bundle.main.bundleIdentifier ?? "com.aedrova.desktop"]
+        _ = try await authenticatedData("rest/v1/rpc/register_push_device", method: "POST",
+                                        body: JSONSerialization.data(withJSONObject: body))
+    }
+
+    func beginSignOut(pushToken: String? = nil) -> Task<Void, Error>? {
         let token = session?.accessToken
         sessionGeneration += 1
         renewal?.cancel()
@@ -289,6 +296,9 @@ actor WorkspaceAPI {
         expiry = .distantPast
         guard let token else { return nil }
         return Task {
+            if let pushToken, let body = try? JSONSerialization.data(withJSONObject: ["p_token": pushToken]) {
+                _ = try? await request("rest/v1/rpc/unregister_push_device", method: "POST", bearer: token, body: body)
+            }
             _ = try await request("auth/v1/logout", query: [.init(name: "scope", value: "local")],
                                   method: "POST", bearer: token)
         }
@@ -857,5 +867,15 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         completionHandler(nil)
+    }
+}
+
+enum PushEnvironment {
+    static var current: String {
+        #if DEBUG
+        "development"
+        #else
+        "production"
+        #endif
     }
 }

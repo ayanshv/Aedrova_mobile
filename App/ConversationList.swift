@@ -66,6 +66,7 @@ struct ConversationList: View {
     @State private var muted: Set<UUID> = []
     @State private var showingTeamInvite = false
     @AppStorage(MobileSettingKey.unreadBadges) private var showBadges = true
+    @State private var push = PushCoordinator.shared
     @State private var channelOrder: [Conversation] = []
     @State private var directOrder: [Conversation] = []
 
@@ -125,6 +126,7 @@ struct ConversationList: View {
             pendingWake?.cancel()
             pendingWake = nil
         }
+        .task(id: push.route) { await openPushRoute() }
         .sheet(item: $panel) { section in
             WorkspacePanel(store: store, user: user, workspace: workspace, people: people,
                            panel: section, syncRevision: syncRevision, embedded: false,
@@ -474,6 +476,12 @@ struct ConversationList: View {
                                               workspace: workspace.id, direct: true)
     }
 
+    private func openPushRoute() async {
+        guard let route = push.route, route.workspace == workspace.id else { return }
+        push.route = nil
+        try? await open(route.channel, parent: route.parent, focus: route.message, sequence: nil)
+    }
+
     private func toggleMute(_ conversation: Conversation, to value: Bool) {
         let before = muted
         if value { muted.insert(conversation.id) } else { muted.remove(conversation.id) }
@@ -511,6 +519,7 @@ struct ConversationList: View {
             try Task.checkCancellation()
             guard store.user == user else { return }
             unread = Dictionary(counts.map { ($0.channelId, $0.unread) }, uniquingKeysWith: { _, new in new })
+            push.updateBadge(unread.filter { !muted.contains($0.key) }.values.reduce(0, +))
         } catch {
             if !Task.isCancelled && (error as? WorkspaceError)?.isAccessFailure == true { unread = [:] }
         }

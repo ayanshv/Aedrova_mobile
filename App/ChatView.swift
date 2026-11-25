@@ -1219,11 +1219,11 @@ enum Demo {
     static let user = UUID()
     static let teammate = UUID()
     static let designer = UUID()
-    static let workspace = Workspace(id: UUID(), name: "Studio North")
+    static let workspace = Workspace(id: UUID(uuidString: "00000000-0000-4000-8000-0000000000A0")!, name: "Studio North")
     static let conversations = [
-        Conversation(id: UUID(), name: "general", kind: "channel", dmLow: nil, dmHigh: nil, topic: "Team updates and decisions"),
-        Conversation(id: UUID(), name: "launch", kind: "channel", dmLow: nil, dmHigh: nil, topic: "Release checklist and handoff"),
-        Conversation(id: UUID(), name: "direct", kind: "dm", dmLow: user, dmHigh: teammate)
+        Conversation(id: UUID(uuidString: "00000000-0000-4000-8000-0000000000A1")!, name: "general", kind: "channel", dmLow: nil, dmHigh: nil, topic: "Team updates and decisions"),
+        Conversation(id: UUID(uuidString: "00000000-0000-4000-8000-0000000000A2")!, name: "launch", kind: "channel", dmLow: nil, dmHigh: nil, topic: "Release checklist and handoff"),
+        Conversation(id: UUID(uuidString: "00000000-0000-4000-8000-0000000000A3")!, name: "direct", kind: "dm", dmLow: user, dmHigh: teammate)
     ]
     static let people = [
         Person(workspaceId: workspace.id, userId: teammate, displayName: "Maya"),

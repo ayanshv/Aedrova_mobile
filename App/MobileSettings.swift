@@ -67,6 +67,8 @@ struct AppSettingsView<Muted: View>: View {
     @AppStorage(MobileSettingKey.showTyping) private var showTyping = true
     @AppStorage(MobileSettingKey.shareTyping) private var shareTyping = true
     @AppStorage(MobileSettingKey.hideInSwitcher) private var hideInSwitcher = true
+    @State private var push = PushCoordinator.shared
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         List {
@@ -111,6 +113,7 @@ struct AppSettingsView<Muted: View>: View {
             .listRowBackground(MobileTheme.surface)
 
             Section {
+                pushRow
                 Toggle("Unread count badges", isOn: $unreadBadges)
                 NavigationLink { muted() } label: {
                     Label("Muted conversations", systemImage: "bell.slash")
@@ -118,7 +121,7 @@ struct AppSettingsView<Muted: View>: View {
             } header: {
                 Text("Notifications")
             } footer: {
-                Text("Muted conversations never show unread counts. Push notifications are not available yet.")
+                Text("Alerts name the person and place, never the message. Muted conversations stay quiet.")
             }
             .listRowBackground(MobileTheme.surface)
 
@@ -148,6 +151,25 @@ struct AppSettingsView<Muted: View>: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .task { await push.refresh() }
+    }
+
+    @ViewBuilder private var pushRow: some View {
+        switch push.status {
+        case .denied:
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            } label: {
+                Label("Push is off in iOS Settings", systemImage: "bell.badge.slash")
+            }
+        case .authorized, .provisional, .ephemeral:
+            Label("Push notifications are on", systemImage: "bell.badge.fill")
+                .foregroundStyle(MobileTheme.ink)
+        default:
+            Button { Task { await push.turnOn() } } label: {
+                Label("Turn on push notifications", systemImage: "bell.badge")
+            }
+        }
     }
 
     private static var version: String {

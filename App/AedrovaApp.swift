@@ -4,7 +4,9 @@ import UIKit
 
 @main
 struct AedrovaApp: App {
+    @UIApplicationDelegateAdaptor(AedrovaAppDelegate.self) private var appDelegate
     @State private var store = WorkspaceStore()
+    @State private var push = PushCoordinator.shared
     @AppStorage(MobileSettingKey.appearance) private var appearance = "system"
     @AppStorage(MobileSettingKey.hideInSwitcher) private var hideInSwitcher = true
 
@@ -20,6 +22,11 @@ struct AedrovaApp: App {
                 }
             }
             .id(store.user)
+            .task(id: PushSync(user: store.user, token: push.deviceToken, demo: store.isDemo)) {
+                guard let _ = store.user, !store.isDemo else { return }
+                await push.refresh()
+                if let token = push.deviceToken { try? await store.api.registerPushDevice(token: token) }
+            }
             .overlay { LaunchCover() }
             .tint(MobileTheme.accent)
             .preferredColorScheme(mobileColorScheme(appearance))
@@ -28,6 +35,12 @@ struct AedrovaApp: App {
             }
         }
     }
+}
+
+private struct PushSync: Equatable {
+    let user: UUID?
+    let token: String?
+    let demo: Bool
 }
 
 /// Repeats the launch screen for a moment, then lets the app settle in underneath it.
@@ -228,7 +241,7 @@ final class WorkspaceStore {
         }
         signingOut = true
         Task {
-            let revocation = await api.beginSignOut()
+            let revocation = await api.beginSignOut(pushToken: PushCoordinator.shared.deviceToken)
             signingOut = false
             do {
                 try await revocation?.value
@@ -448,6 +461,8 @@ private struct WorkspaceList: View {
         .background { WorkspaceAmbience() }
         .toolbarBackground(.hidden, for: .navigationBar)
         .haptic(.impact(weight: .light), trigger: openedWorkspace)
+        .onChange(of: PushCoordinator.shared.route) { _, route in openForPush(route) }
+        .onChange(of: loaded) { _, _ in openForPush(PushCoordinator.shared.route) }
         .refreshable { await load() }
         .task { await load() }
         .sheet(isPresented: $showingAccount) { AccountSettingsSheet(store: store) }
@@ -469,6 +484,12 @@ private struct WorkspaceList: View {
                              onboardingGoal: store.onboardingGoals[workspace.id],
                              didFinishGuide: { store.onboardingGoals[workspace.id] = nil })
         }
+    }
+
+    private func openForPush(_ route: PushRoute?) {
+        guard let route, openedWorkspace == nil, store.user == user,
+              let workspace = workspaces.first(where: { $0.id == route.workspace }) else { return }
+        openWorkspace(workspace)
     }
 
     private var orderedWorkspaces: [Workspace] {
