@@ -60,6 +60,20 @@ struct ConversationList: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityHidden(sidebarOpen)
 
+                if !sidebarOpen, destination != nil {
+                    Color.clear
+                        .frame(width: 20)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(.rect)
+                        .gesture(DragGesture(minimumDistance: 10).onEnded { drag in
+                            if drag.translation.width > 40
+                                && abs(drag.translation.width) > abs(drag.translation.height) {
+                                setSidebar(true)
+                            }
+                        })
+                        .accessibilityHidden(true)
+                }
+
                 if sidebarOpen {
                     Color.black.opacity(0.28)
                         .ignoresSafeArea(edges: .bottom)
@@ -193,7 +207,7 @@ struct ConversationList: View {
                             }
                         }
                     }
-                    .font(.headline)
+                    .font(MobileType.headerTitle)
                 }
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44, alignment: .leading)
@@ -266,7 +280,7 @@ struct ConversationList: View {
                 HStack(spacing: 12) {
                     AedrovaInitials(name: workspace.name, size: 46, emphasized: true)
                     Text(workspace.name)
-                        .font(.title2.weight(.semibold))
+                        .font(MobileType.workspaceTitle)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($sidebarFocused)
                         .fixedSize(horizontal: false, vertical: true)
@@ -359,7 +373,7 @@ struct ConversationList: View {
         }
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 9) {
-                Text(name).font(.subheadline.weight(.semibold))
+                Text(name).font(MobileType.label)
                     .foregroundStyle(MobileTheme.secondary)
                     .accessibilityAddTraits(.isHeader)
                 VStack(spacing: 4) {
@@ -377,7 +391,7 @@ struct ConversationList: View {
                                     AedrovaGlyph(symbol: "number", highlighted: true)
                                 }
                                 Text(title)
-                                    .font(.body.weight(count > 0 ? .semibold : .medium))
+                                    .font(count > 0 ? MobileType.rowTitle.weight(.semibold) : MobileType.rowTitle)
                                     .multilineTextAlignment(.leading)
                                     .foregroundStyle(MobileTheme.ink)
                                     .frame(maxWidth: .infinity, alignment: .leading)

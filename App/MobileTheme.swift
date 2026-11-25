@@ -1,6 +1,19 @@
 import SwiftUI
 import UIKit
 
+/// One type scale for the whole app. Every size follows Dynamic Type.
+enum MobileType {
+    static let screenTitle = Font.system(.largeTitle, design: .rounded, weight: .bold)
+    static let workspaceTitle = Font.system(.title2, design: .rounded, weight: .bold)
+    static let headerTitle = Font.system(.headline, weight: .semibold)
+    static let rowTitle = Font.system(.callout, weight: .medium)
+    static let message = Font.system(.callout)
+    static let author = Font.system(.subheadline, weight: .semibold)
+    static let meta = Font.system(.caption2, weight: .medium)
+    static let label = Font.system(.footnote, weight: .semibold)
+    static let reaction = Font.system(.footnote, weight: .medium)
+}
+
 enum MobileTheme {
     static let canvas = adaptive(0xF5F6F8, 0x1B1B1B)
     static let surface = adaptive(0xFFFFFF, 0x222222)

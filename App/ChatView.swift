@@ -117,10 +117,10 @@ struct ChatView: View {
         ScrollViewReader { scroll in
             GeometryReader { viewport in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 20) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         if let threadStarter, threadStarter.senderID.map({ !store.blockedPeople.contains($0) }) != false {
-                            messageRow(threadStarter)
-                            Divider()
+                            messageRow(threadStarter).padding(.bottom, 14)
+                            Divider().padding(.bottom, 16)
                         }
                         if showingEarlier {
                             Button("Jump to latest") {
@@ -153,17 +153,24 @@ struct ChatView: View {
                         ForEach(Array(messages.enumerated()), id: \.element.id) { index, row in
                             if beginsDay(index, in: messages) {
                                 Text(dayLabel(row.createdAt))
-                                    .font(.caption.weight(.semibold))
+                                    .font(MobileType.label)
                                     .foregroundStyle(MobileTheme.muted)
+                                    .padding(.top, index == 0 ? 0 : 20).padding(.bottom, 8)
                                     .accessibilityAddTraits(.isHeader)
                             }
                             if row.id == unreadID {
                                 Label("New messages", systemImage: "circle.fill")
-                                    .font(.caption.weight(.semibold))
+                                    .font(MobileType.label)
                                     .foregroundStyle(MobileTheme.link)
+                                    .padding(.vertical, 8)
                             }
-                            messageRow(row, grouped: groupsWithPrevious(index, in: messages, unreadID: unreadID),
+                            let grouped = groupsWithPrevious(index, in: messages, unreadID: unreadID)
+                            messageRow(row, grouped: grouped,
                                        showThreadAction: !groupsWithPrevious(index + 1, in: messages, unreadID: unreadID))
+                                .swipeToReply(enabled: parentID == nil && !row.agent && !row.pending) {
+                                    thread = row
+                                }
+                                .padding(.top, grouped || index == 0 || beginsDay(index, in: messages) ? 2 : 16)
                                 .padding(focusID == row.id ? 8 : 0)
                                 .background {
                                     if focusID == row.id {
@@ -188,6 +195,7 @@ struct ChatView: View {
                 }
                 .coordinateSpace(name: "chat-viewport")
                 .chatScrollAnchors(opensAtLatest: parentID == nil && focusID == nil)
+                .scrollDismissesKeyboard(.interactively)
                 .refreshable { await load(forceFull: true) }
                 .trackChatEnd { visible in
                     atEnd = visible
@@ -260,6 +268,8 @@ struct ChatView: View {
             MentionPicker(store: store, user: user, workspace: workspace, conversation: conversation) { person in
                 if !mentions.contains(where: { $0.id == person.id }) { mentions.append(person) }
             }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .task(id: user) { try? await store.refreshChatBlocks() }
         .confirmationDialog(moderation?.block == true ? "Block teammate?" : "Report message",
@@ -689,7 +699,7 @@ struct ChatView: View {
                 ChatProfilePhoto(store: store, path: row.senderID.flatMap { participants[$0]?.avatarPath },
                                  name: displayAuthor(row), isOwn: row.isOwn)
             }
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 2) {
                 if !grouped {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) { messageMetadata(row) }
@@ -702,6 +712,8 @@ struct ChatView: View {
                         .foregroundStyle(MobileTheme.muted)
                 }
                 Text(Self.linkedText(row.body))
+                    .font(MobileType.message)
+                    .lineSpacing(2)
                     .foregroundStyle(MobileTheme.ink)
                     .tint(MobileTheme.link)
                     .textSelection(.enabled)
@@ -728,7 +740,7 @@ struct ChatView: View {
                                 }
                             }
                         }
-                        if parentID == nil && !row.agent && !row.pending && !showThreadAction {
+                        if parentID == nil && !row.agent && !row.pending {
                             Button("Reply in thread", systemImage: "bubble.left") { thread = row }
                         }
                         if canInteract(row) && row.isOwn {
@@ -753,7 +765,7 @@ struct ChatView: View {
                                     Task { await react(to: row, emoji: reaction.emoji) }
                                 } label: {
                                     Text("\(reaction.emoji) \(reaction.count)")
-                                        .font(.caption.weight(.medium))
+                                        .font(MobileType.reaction)
                                         .padding(.horizontal, 9)
                                         .frame(minHeight: 32)
                                         .background(reaction.mine ? MobileTheme.accent.opacity(0.16) : MobileTheme.surface,
@@ -791,15 +803,6 @@ struct ChatView: View {
                     }
                     .foregroundStyle(MobileTheme.muted)
                 }
-                if showThreadAction && parentID == nil && !row.agent && !row.pending {
-                    Button { thread = row } label: {
-                        Label("Reply in thread", systemImage: "bubble.left")
-                            .font(.caption.weight(.medium))
-                    }
-                    .buttonStyle(.borderless)
-                    .tint(MobileTheme.link)
-                    .padding(.top, 2)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -824,10 +827,10 @@ struct ChatView: View {
 
     @ViewBuilder private func messageMetadata(_ row: Row) -> some View {
         Text(row.agent ? "\(row.author) · Agent" : displayAuthor(row))
-            .font(.subheadline.weight(.semibold))
+            .font(MobileType.author)
             .foregroundStyle(MobileTheme.ink)
         if row.createdAt != .distantPast {
-            Text(row.createdAt, style: .time).font(.caption).foregroundStyle(MobileTheme.muted)
+            Text(row.createdAt, style: .time).font(MobileType.meta).foregroundStyle(MobileTheme.muted)
         }
     }
 

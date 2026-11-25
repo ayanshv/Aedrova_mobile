@@ -327,7 +327,7 @@ private struct WorkspaceList: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 Text("Your workspaces")
-                    .font(.largeTitle.weight(.semibold))
+                    .font(MobileType.screenTitle)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.bottom, 6)
 
