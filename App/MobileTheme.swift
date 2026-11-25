@@ -3,12 +3,12 @@ import UIKit
 
 /// One type scale for the whole app. Every size follows Dynamic Type.
 enum MobileType {
-    /// Titles use Plus Jakarta Sans; everything else stays on the system font.
-    static let titleFamily = "Plus Jakarta Sans"
-    static let screenTitle = Font.custom(titleFamily, size: 34, relativeTo: .largeTitle).weight(.semibold)
-    static let workspaceTitle = Font.custom(titleFamily, size: 22, relativeTo: .title2).weight(.semibold)
-    static let headerTitle = Font.custom(titleFamily, size: 17, relativeTo: .headline).weight(.semibold)
-    static func initials(_ size: CGFloat) -> Font { .custom(titleFamily, size: size).weight(.semibold) }
+    /// Titles use the Aedrova title font; everything else stays on the system font.
+    static let titleFamily = "Aedrova Title"
+    static let screenTitle = Font.custom(titleFamily, size: 34, relativeTo: .largeTitle)
+    static let workspaceTitle = Font.custom(titleFamily, size: 22, relativeTo: .title2)
+    static let headerTitle = Font.custom(titleFamily, size: 17, relativeTo: .headline)
+    static func initials(_ size: CGFloat) -> Font { .custom(titleFamily, size: size) }
     static let rowTitle = Font.system(.callout, weight: .medium)
     static let message = Font.system(.callout)
     static let author = Font.system(.subheadline, weight: .semibold)

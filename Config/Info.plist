@@ -5,7 +5,7 @@
 <key>CFBundleURLName</key><string>com.aedrova.desktop</string>
 <key>CFBundleURLSchemes</key><array><string>com.aedrova.mobile</string></array>
 </dict></array>
-<key>UIAppFonts</key><array><string>PlusJakartaSans.ttf</string></array>
+<key>UIAppFonts</key><array><string>AedrovaTitle.ttf</string></array>
 <key>UILaunchScreen</key><dict>
 <key>UIColorName</key><string>LaunchBackground</string>
 <key>UIImageName</key><string>LaunchMark</string>
