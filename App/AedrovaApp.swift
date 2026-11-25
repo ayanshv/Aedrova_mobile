@@ -352,11 +352,21 @@ private struct WorkspaceList: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                Text("Your workspaces")
-                    .font(MobileType.screenTitle)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.bottom, 6)
+            LazyVStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(greeting)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(MobileTheme.secondary)
+                    Text("Your workspaces")
+                        .font(MobileType.screenTitle)
+                        .accessibilityAddTraits(.isHeader)
+                    if loaded && !workspaces.isEmpty {
+                        Text(workspaces.count == 1 ? "1 workspace" : "\(workspaces.count) workspaces")
+                            .font(.footnote)
+                            .foregroundStyle(MobileTheme.muted)
+                    }
+                }
+                .padding(.bottom, 8)
 
                 if let error {
                     AedrovaState(title: "Couldn’t load workspaces", detail: error, symbol: "wifi.slash")
@@ -368,29 +378,43 @@ private struct WorkspaceList: View {
                     WorkspaceSetupEntry { setup = $0 }
                 }
 
-                ForEach(workspaces) { workspace in
-                    Button {
-                        openWorkspace(workspace)
-                    } label: {
-                        HStack(spacing: 14) {
-                            AedrovaInitials(name: workspace.name, size: 46, emphasized: true)
-                            Text(workspace.name)
-                                .font(.headline)
-                                .foregroundStyle(MobileTheme.ink)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .multilineTextAlignment(.leading)
-                            Image(systemName: "arrow.right")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(MobileTheme.link)
-                                .accessibilityHidden(true)
+                let ordered = orderedWorkspaces
+                ForEach(Array(ordered.enumerated()), id: \.element.id) { index, workspace in
+                    if index == 0 {
+                        WorkspaceHeroCard(workspace: workspace,
+                                          lastOpened: WorkspaceHistory.opened(workspace.id, user: user)) {
+                            openWorkspace(workspace)
                         }
-                        .padding(14)
-                        .frame(minHeight: 74)
-                        .background(MobileTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-                        .contentShape(.rect)
+                        .cardEntrance(0)
+                        if ordered.count > 1 {
+                            Text("Other workspaces")
+                                .font(MobileType.label)
+                                .foregroundStyle(MobileTheme.muted)
+                                .padding(.top, 10)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    } else {
+                        WorkspaceRowCard(workspace: workspace,
+                                         lastOpened: WorkspaceHistory.opened(workspace.id, user: user)) {
+                            openWorkspace(workspace)
+                        }
+                        .cardEntrance(index)
+                    }
+                }
+
+                if loaded && error == nil && !workspaces.isEmpty && !store.isDemo {
+                    Button { setup = .choose } label: {
+                        Label("Create or join a workspace", systemImage: "plus")
+                            .font(MobileType.rowTitle)
+                            .foregroundStyle(MobileTheme.link)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .overlay(RoundedRectangle(cornerRadius: 18)
+                                .strokeBorder(MobileTheme.line, style: StrokeStyle(lineWidth: 1.2, dash: [5, 5])))
+                            .contentShape(.rect)
                     }
                     .buttonStyle(AedrovaPressStyle())
-                    .accessibilityHint("Opens this workspace")
+                    .padding(.top, 6)
+                    .cardEntrance(ordered.count)
                 }
             }
             .frame(maxWidth: 540)
@@ -417,7 +441,10 @@ private struct WorkspaceList: View {
                 .accessibilityLabel("Account")
             }
         }
-        .aedrovaScreen()
+        .foregroundStyle(MobileTheme.ink)
+        .background { WorkspaceAmbience() }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .sensoryFeedback(.impact(weight: .light), trigger: openedWorkspace)
         .refreshable { await load() }
         .task { await load() }
         .sheet(isPresented: $showingAccount) { AccountSettingsSheet(store: store) }
@@ -441,6 +468,23 @@ private struct WorkspaceList: View {
         }
     }
 
+    private var orderedWorkspaces: [Workspace] {
+        workspaces.sorted { left, right in
+            let a = WorkspaceHistory.opened(left.id, user: user) ?? .distantPast
+            let b = WorkspaceHistory.opened(right.id, user: user) ?? .distantPast
+            return a == b ? left.name.localizedCaseInsensitiveCompare(right.name) == .orderedAscending : a > b
+        }
+    }
+
+    private var greeting: String {
+        switch Calendar.current.component(.hour, from: .now) {
+        case 5..<12: "Good morning"
+        case 12..<17: "Good afternoon"
+        case 17..<22: "Good evening"
+        default: "Welcome back"
+        }
+    }
+
     private func openOnboardedWorkspace() {
         guard store.user == user, let workspaceID = justOnboarded,
               let workspace = workspaces.first(where: { $0.id == workspaceID }) else { return }
@@ -455,6 +499,7 @@ private struct WorkspaceList: View {
 
     private func openWorkspace(_ workspace: Workspace) {
         guard store.user == user else { return }
+        WorkspaceHistory.markOpened(workspace.id, user: user)
         didAttemptResume = true
         if store.needsOnboarding(workspace, for: user) {
             onboardingWorkspace = workspace
