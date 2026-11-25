@@ -39,6 +39,35 @@ extension View {
     }
 }
 
+/// Liquid Glass on iOS 26 and later, with the earlier flat look as the fallback.
+extension View {
+    @ViewBuilder func aedrovaGlass<S: InsettableShape>(_ shape: S, tint: Color? = nil,
+                                             interactive: Bool = false) -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(glass(tint: tint, interactive: interactive), in: shape)
+        } else {
+            background(MobileTheme.canvas, in: shape)
+                .overlay { shape.strokeBorder(MobileTheme.line, lineWidth: 1) }
+        }
+    }
+
+    @ViewBuilder func aedrovaPrimaryButton() -> some View {
+        if #available(iOS 26, *) { buttonStyle(.glassProminent) } else { buttonStyle(.borderedProminent) }
+    }
+
+    /// Chrome that floats over content on iOS 26 and stays a solid bar before it.
+    @ViewBuilder func aedrovaBarBackground() -> some View {
+        if #available(iOS 26, *) { self } else { background(MobileTheme.surface) }
+    }
+}
+
+@available(iOS 26, *)
+private func glass(tint: Color?, interactive: Bool) -> Glass {
+    var value = Glass.regular
+    if let tint { value = value.tint(tint) }
+    return interactive ? value.interactive() : value
+}
+
 struct AedrovaPressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

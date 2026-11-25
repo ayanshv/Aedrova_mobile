@@ -388,7 +388,7 @@ struct FirstWorkspaceGuide: View {
         }
         .padding(12)
         .frame(maxWidth: 540, alignment: .leading)
-        .background(MobileTheme.canvas, in: RoundedRectangle(cornerRadius: 14))
+        .aedrovaGlass(RoundedRectangle(cornerRadius: 20))
         .padding(.horizontal, 14)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)

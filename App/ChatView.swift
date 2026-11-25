@@ -529,11 +529,10 @@ struct ChatView: View {
                 .disabled(!canSend)
             }
             .padding(4)
-            .background(MobileTheme.canvas, in: RoundedRectangle(cornerRadius: 15))
-            .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(MobileTheme.line, lineWidth: 1) }
+            .aedrovaGlass(RoundedRectangle(cornerRadius: 22), interactive: true)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(MobileTheme.surface)
+        .aedrovaBarBackground()
     }
 
     private var canSend: Bool {

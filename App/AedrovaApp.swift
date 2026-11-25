@@ -278,14 +278,14 @@ private struct SignInView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .aedrovaPrimaryButton()
                 Button { Task { await store.signIn("apple", using: browser) } } label: {
                     Label("Sign in with Apple", systemImage: "apple.logo")
                         .fontWeight(.semibold)
                         .frame(maxWidth: .infinity)
                         .foregroundStyle(Color(uiColor: .systemBackground))
                 }
-                .buttonStyle(.borderedProminent)
+                .aedrovaPrimaryButton()
                 .tint(.primary)
                 if store.signingIn { ProgressView().accessibilityLabel("Signing in") }
                 if let notice = store.notice {

@@ -190,9 +190,10 @@ struct ConversationList: View {
                     }
                     .font(.headline)
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 14)
                 .frame(minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
+                .aedrovaGlass(Capsule(), interactive: true)
             }
             .buttonStyle(AedrovaPressStyle())
             .accessibilityLabel(title)
@@ -203,9 +204,11 @@ struct ConversationList: View {
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 7)
-        .background(MobileTheme.surface)
-        .overlay(alignment: .bottom) { Rectangle().fill(MobileTheme.line).frame(height: 1) }
+        .aedrovaBarBackground()
+        .overlay(alignment: .bottom) { if !Self.hasGlass { Rectangle().fill(MobileTheme.line).frame(height: 1) } }
     }
+
+    private static var hasGlass: Bool { if #available(iOS 26, *) { true } else { false } }
 
     @ViewBuilder private var conversationContent: some View {
         if let route = destination {
