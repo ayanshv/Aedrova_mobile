@@ -5,6 +5,7 @@ enum MobileSettingKey {
     static let appearance = "settings.appearance"
     static let messageScale = "settings.messageScale"
     static let dmBubbles = "settings.dmBubbles"
+    static let channelBubbles = "settings.channelBubbles"
     static let compact = "settings.compactMessages"
     static let swipeToReply = "settings.swipeToReply"
     static let haptics = "settings.haptics"
@@ -60,6 +61,7 @@ struct AppSettingsView<Muted: View>: View {
     @AppStorage(MobileSettingKey.appearance) private var appearance = "system"
     @AppStorage(MobileSettingKey.messageScale) private var scale = 1.0
     @AppStorage(MobileSettingKey.dmBubbles) private var dmBubbles = true
+    @AppStorage(MobileSettingKey.channelBubbles) private var channelBubbles = true
     @AppStorage(MobileSettingKey.compact) private var compact = false
     @AppStorage(MobileSettingKey.swipeToReply) private var swipeToReply = true
     @AppStorage(MobileSettingKey.haptics) private var haptics = true
@@ -96,6 +98,7 @@ struct AppSettingsView<Muted: View>: View {
                     .messageFont()
                     .foregroundStyle(MobileTheme.secondary)
                 Toggle("Chat bubbles in direct messages", isOn: $dmBubbles)
+                Toggle("Chat bubbles in channels", isOn: $channelBubbles)
                 Toggle("Compact message spacing", isOn: $compact)
             } header: {
                 Text("Messages")

@@ -87,6 +87,7 @@ struct ChatView: View {
     @State private var activeMessageActions: Set<UUID> = []
     @State private var interactionRevision = 0
     @AppStorage(MobileSettingKey.dmBubbles) private var dmBubbles = true
+    @AppStorage(MobileSettingKey.channelBubbles) private var channelBubbles = true
     @AppStorage(MobileSettingKey.compact) private var compactMessages = false
     @AppStorage(MobileSettingKey.swipeToReply) private var swipeReply = true
     @AppStorage(MobileSettingKey.showTyping) private var showTyping = true
@@ -793,8 +794,8 @@ struct ChatView: View {
     }
 
     @ViewBuilder private func messageRow(_ row: Row, grouped: Bool = false, showThreadAction: Bool = false) -> some View {
-        if conversation.isDirect && dmBubbles && !row.agent {
-            bubbleRow(row, last: showThreadAction)
+        if (conversation.isDirect ? dmBubbles : channelBubbles) && !row.agent {
+            bubbleRow(row, grouped: grouped, last: showThreadAction)
         } else {
         HStack(alignment: .top, spacing: 10) {
             if grouped {
@@ -856,9 +857,15 @@ struct ChatView: View {
         }
     }
 
-    private func bubbleRow(_ row: Row, last: Bool) -> some View {
+    private func bubbleRow(_ row: Row, grouped: Bool, last: Bool) -> some View {
         let own = row.isOwn
         return VStack(alignment: own ? .trailing : .leading, spacing: 3) {
+            if !own && !grouped && !conversation.isDirect {
+                Text(displayAuthor(row))
+                    .font(MobileType.label)
+                    .foregroundStyle(MobileTheme.secondary)
+                    .padding(.leading, 40)
+            }
             HStack(alignment: .bottom, spacing: 8) {
                 if own {
                     Spacer(minLength: 56)
