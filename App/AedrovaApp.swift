@@ -13,11 +13,11 @@ struct AedrovaApp: App {
                     MobileProfileGate(store: store) {
                         WorkspaceList(store: store, user: user)
                     }
-                    .id(user)
                 } else {
                     SignInView(store: store)
                 }
             }
+            .id(store.user)
             .tint(MobileTheme.accent)
             .background {
                 if store.user != nil { WorkspacePrivacyCover() }
@@ -109,6 +109,7 @@ final class WorkspaceStore {
     }
     var notice: String?
     var signingIn = false
+    private(set) var signingOut = false
     var isDemo = false
     var onboardingGoals: [UUID: MobileOnboardingGoal] = [:]
     var composerDrafts: [ChatScope: ChatView.ComposerDraft] = [:]
@@ -158,7 +159,7 @@ final class WorkspaceStore {
     }
 
     func signIn(_ provider: String, using browser: WebAuthenticationSession) async {
-        guard !signingIn else { return }
+        guard !signingIn, !signingOut else { return }
         signingIn = true
         notice = nil
         defer { signingIn = false }
@@ -176,7 +177,8 @@ final class WorkspaceStore {
         }
     }
 
-    func signOut() async {
+    func signOut() {
+        guard user != nil, !signingOut else { return }
         blockedPeople.removeAll()
         knownChatNames.removeAll()
         user = nil
@@ -194,12 +196,17 @@ final class WorkspaceStore {
             demoConversations = Demo.conversations
             return
         }
-        signingIn = true
-        defer { signingIn = false }
-        do {
-            try await api.signOut()
-        } catch {
-            notice = "Signed out here. Aedrova couldn’t reach the server to end this session."
+        signingOut = true
+        Task {
+            let revocation = await api.beginSignOut()
+            signingOut = false
+            do {
+                try await revocation?.value
+            } catch {
+                if user == nil, !signingIn {
+                    notice = "Signed out on this iPhone. The server session couldn’t be ended."
+                }
+            }
         }
     }
 
@@ -282,11 +289,11 @@ private struct SignInView: View {
                 }
             }
             .controlSize(.large)
-            .disabled(store.signingIn)
+            .disabled(store.signingIn || store.signingOut)
             #if DEBUG
             Button("Open local demo", action: store.openDemo)
                 .font(.footnote).padding(.top, 20)
-                .disabled(store.signingIn)
+                .disabled(store.signingIn || store.signingOut)
             #endif
         }
         .frame(maxWidth: 400)

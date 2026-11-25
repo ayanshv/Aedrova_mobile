@@ -166,6 +166,17 @@ struct WorkspaceSetupSheet: View {
                     .foregroundStyle(MobileTheme.secondary)
                     .accessibilityFocused($noticeFocused)
             }
+            if step == .create {
+                DisclosureGroup {
+                    Text("After creating this workspace, open it on Mac or Windows. In Workspace settings, choose Imported history, then Import from Slack.")
+                        .font(.footnote)
+                        .foregroundStyle(MobileTheme.secondary)
+                        .padding(.top, 6)
+                } label: {
+                    Label("Import from Slack", systemImage: "tray.and.arrow.down")
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
             Button(action: start) {
                 HStack(spacing: 10) {
                     if working { ProgressView().tint(.white).accessibilityHidden(true) }

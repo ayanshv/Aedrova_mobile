@@ -47,8 +47,7 @@ struct AccountSettingsSheet: View {
                     }
                 }
                 Button {
-                    dismiss()
-                    Task { await store.signOut() }
+                    store.signOut()
                 } label: {
                     Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
                 }

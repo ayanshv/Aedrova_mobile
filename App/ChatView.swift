@@ -83,6 +83,11 @@ struct ChatView: View {
     private static func messageOrder(_ left: Row, _ right: Row) -> Bool {
         (left.createdAt, left.id.uuidString) < (right.createdAt, right.id.uuidString)
     }
+    @State private var interactions: [UUID: MessageInteraction] = [:]
+    @State private var activeMessageActions: Set<UUID> = []
+    @State private var interactionRevision = 0
+    @State private var canPinMessages = false
+    private static let quickReactions = ["👍", "❤️", "😂", "🎉", "👀", "🙌"]
     @State private var snapshot: ChatSnapshot?
     @State private var loading = false
     @State private var loaded = false
@@ -310,8 +315,13 @@ struct ChatView: View {
             if !active { reportTyping(active: false) }
         }
         .onDisappear { reportTyping(active: false) }
+        .task(id: workspace.id) {
+            guard !store.isDemo else { return }
+            let allowed = (try? await store.api.canInvite(workspace: workspace.id, user: user)) ?? false
+            if !Task.isCancelled, store.user == user { canPinMessages = allowed }
+        }
         .onChange(of: syncRevision) { _, _ in
-            guard scene == .active, !store.isDemo, !showingEarlier else { return }
+            guard scene == .active, !store.isDemo else { return }
             if loading { repeatRefresh = true }
             else { Task { await load(forceFull: false) } }
         }
@@ -412,6 +422,7 @@ struct ChatView: View {
             older += page
             hasMoreHistory = page.count == ChatSnapshot.pageSize && older.count < 300
             render(snapshot)
+            await refreshInteractions()
             return !page.isEmpty
         } catch {
             if !Task.isCancelled {
@@ -616,6 +627,26 @@ struct ChatView: View {
         body.replacingOccurrences(of: #"<@[A-Fa-f0-9-]{36}\|([^>]+)>"#, with: "@$1", options: .regularExpression)
     }
 
+    /// Web addresses become blue, underlined links that open the site when tapped.
+    static func linkedText(_ body: String) -> AttributedString {
+        let text = displayText(body)
+        var result = AttributedString(text)
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
+            return result
+        }
+        let whole = NSRange(text.startIndex..., in: text)
+        for match in detector.matches(in: text, range: whole) {
+            guard let url = match.url, ["http", "https"].contains(url.scheme?.lowercased()),
+                  let range = Range(match.range, in: text),
+                  let lower = AttributedString.Index(range.lowerBound, within: result),
+                  let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
+            result[lower..<upper].link = url
+            result[lower..<upper].underlineStyle = .single
+            result[lower..<upper].foregroundColor = MobileTheme.link
+        }
+        return result
+    }
+
     @ViewBuilder private func onboardingReply(_ row: Row) -> some View {
         let hasReferences = row.body.range(
             of: #"(?i)\b(?:message|attachment|memory|meeting|agent-work|build-review):[a-f0-9-]{36}\b"#,
@@ -661,12 +692,45 @@ struct ChatView: View {
                         VStack(alignment: .leading, spacing: 2) { messageMetadata(row) }
                     }
                 }
-                Text(Self.displayText(row.body))
+                if interactions[row.id]?.pinned == true {
+                    Label("Pinned", systemImage: "pin.fill")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(MobileTheme.muted)
+                }
+                Text(Self.linkedText(row.body))
                     .foregroundStyle(MobileTheme.ink)
+                    .tint(MobileTheme.link)
                     .textSelection(.enabled)
                     .contextMenu {
+                        Button("Copy message", systemImage: "doc.on.doc") {
+                            UIPasteboard.general.string = Self.displayText(row.body)
+                        }
+                        if canInteract(row) {
+                            Menu("React", systemImage: "face.smiling") {
+                                ForEach(Self.quickReactions, id: \.self) { emoji in
+                                    Button(emoji) { Task { await react(to: row, emoji: emoji) } }
+                                }
+                            }
+                            let saved = interactions[row.id]?.saved == true
+                            Button(saved ? "Remove from saved" : "Save message",
+                                   systemImage: saved ? "bookmark.slash" : "bookmark") {
+                                Task { await setMark(.saved, on: row, present: !saved) }
+                            }
+                            if canPinMessages {
+                                let pinned = interactions[row.id]?.pinned == true
+                                Button(pinned ? "Unpin message" : "Pin message",
+                                       systemImage: pinned ? "pin.slash" : "pin") {
+                                    Task { await setMark(.pinned, on: row, present: !pinned) }
+                                }
+                            }
+                        }
                         if parentID == nil && !row.agent && !row.pending && !showThreadAction {
                             Button("Reply in thread", systemImage: "bubble.left") { thread = row }
+                        }
+                        if canInteract(row) && row.isOwn {
+                            Button("Unsend message", systemImage: "arrow.uturn.backward", role: .destructive) {
+                                Task { await unsend(row) }
+                            }
                         }
                         if !store.isDemo && !row.agent && !row.pending && !row.isOwn && row.senderID != nil {
                             Button("Report message", systemImage: "flag") {
@@ -677,6 +741,30 @@ struct ChatView: View {
                             }
                         }
                     }
+                if let reactions = interactions[row.id]?.reactions, !reactions.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 6) {
+                            ForEach(reactions) { reaction in
+                                Button {
+                                    Task { await react(to: row, emoji: reaction.emoji) }
+                                } label: {
+                                    Text("\(reaction.emoji) \(reaction.count)")
+                                        .font(.caption.weight(.medium))
+                                        .padding(.horizontal, 9)
+                                        .frame(minHeight: 32)
+                                        .background(reaction.mine ? MobileTheme.accent.opacity(0.16) : MobileTheme.surface,
+                                                    in: Capsule())
+                                        .overlay(Capsule().strokeBorder(MobileTheme.line))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(reaction.emoji), \(reaction.count)")
+                                .accessibilityAddTraits(reaction.mine ? .isSelected : [])
+                                .disabled(!canInteract(row) || activeMessageActions.contains(row.id))
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                }
                 let guidedReply = parentID == nil && onboardingGoal != nil && row.agent
                     && row.id == rows.last(where: { $0.agent })?.id
                 if row.canFollowUp && !store.isDemo && !guidedReply {
@@ -801,6 +889,8 @@ struct ChatView: View {
                     render(updated)
                 }
             }
+            await refreshInteractions()
+            guard !Task.isCancelled, store.user == user else { return }
             pollDelay = 8
             loaded = true
             lastSync = .now
@@ -810,6 +900,7 @@ struct ChatView: View {
             guard !Task.isCancelled, store.user == user else { return }
             if (error as? WorkspaceError)?.isAccessFailure == true {
                 store.cache.forget(workspace.id)
+                interactions = [:]
                 snapshot = nil
                 older = []
                 lastSync = nil
@@ -824,6 +915,55 @@ struct ChatView: View {
             } else {
                 loadError = message(for: error)
             }
+        }
+    }
+
+    private func canInteract(_ row: Row) -> Bool {
+        !store.isDemo && !row.agent && !row.pending && row.senderID != nil
+    }
+
+    private func refreshInteractions() async {
+        guard !store.isDemo, store.user == user, !Task.isCancelled else { return }
+        let ids = Set(savedRows.filter(canInteract).map(\.id) + (threadStarter.map { [$0.id] } ?? []))
+        let revision = interactionRevision
+        if let refreshed = try? await store.api.messageInteractions(ids: ids.sorted {
+            $0.uuidString < $1.uuidString
+        }), revision == interactionRevision, store.user == user, !Task.isCancelled {
+            interactions = Dictionary(uniqueKeysWithValues: refreshed.map { ($0.id, $0) })
+        }
+    }
+
+    private func react(to row: Row, emoji: String) async {
+        let mine = interactions[row.id]?.reactions.first { $0.emoji == emoji }?.mine == true
+        await changeMessage(row) {
+            try await store.api.setReaction(message: row.id, emoji: emoji, present: !mine)
+        }
+    }
+
+    private func setMark(_ mark: WorkspaceAPI.MessageMark, on row: Row, present: Bool) async {
+        await changeMessage(row) {
+            try await store.api.setMessageMark(mark, message: row.id, present: present)
+        }
+    }
+
+    private func unsend(_ row: Row) async {
+        await changeMessage(row) {
+            try await store.api.unsendMessage(row.id)
+            await load(forceFull: true)
+        }
+    }
+
+    private func changeMessage(_ row: Row, operation: () async throws -> Void) async {
+        guard canInteract(row), store.user == user, activeMessageActions.insert(row.id).inserted else { return }
+        defer { activeMessageActions.remove(row.id) }
+        do {
+            try await operation()
+            interactionRevision += 1
+            await refreshInteractions()
+        } catch {
+            guard !Task.isCancelled, store.user == user else { return }
+            moderationNotice = "Couldn’t update the message. Try again."
+            showModerationNotice = true
         }
     }
 

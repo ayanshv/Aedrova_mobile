@@ -509,18 +509,28 @@ private struct WorkspacePanel: View {
     @State private var entries: [ChatInventory.Entry] = []
     @State private var loading = false
     @State private var opening = false
+    @State private var openingPerson: UUID?
     @State private var failure: String?
 
     var body: some View {
         NavigationStack {
             List {
                 if let failure { Text(failure).foregroundStyle(.secondary) }
+                if opening, let name = teammates.first(where: { $0.key == openingPerson })?.value {
+                    Label("Opening your conversation with \(name)…", systemImage: "bubble.left.and.bubble.right")
+                        .font(.footnote)
+                        .foregroundStyle(MobileTheme.secondary)
+                        .listRowBackground(MobileTheme.surface)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
                 if panel == .newMessage {
                     ForEach(teammates, id: \.key) { person in
                         Button { Task { await startDM(person.key) } } label: {
                             HStack(spacing: 12) {
                                 AedrovaInitials(name: person.value)
                                 Text(person.value).foregroundStyle(MobileTheme.ink)
+                                Spacer()
+                                if opening && openingPerson == person.key { ProgressView() }
                             }
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .contentShape(.rect)
@@ -581,8 +591,9 @@ private struct WorkspacePanel: View {
     private func startDM(_ recipient: UUID) async {
         guard !opening else { return }
         opening = true
+        openingPerson = recipient
         failure = nil
-        defer { opening = false }
+        defer { opening = false; openingPerson = nil }
         do { try await openDM(recipient) }
         catch { failure = message(for: error) }
     }

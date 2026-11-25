@@ -47,6 +47,20 @@ struct Message: Decodable, Identifiable, Equatable {
     let unsentAt: String?
 }
 
+struct MessageInteraction: Decodable {
+    struct Reaction: Decodable, Identifiable {
+        var id: String { emoji }
+        let emoji: String
+        let count: Int
+        let mine: Bool
+    }
+
+    let id: UUID
+    let pinned: Bool
+    let saved: Bool
+    let reactions: [Reaction]
+}
+
 struct UnreadCount: Decodable {
     let channelId: UUID
     let unread: Int
@@ -265,7 +279,7 @@ actor WorkspaceAPI {
         return code
     }
 
-    func signOut() async throws {
+    func beginSignOut() -> Task<Void, Error>? {
         let token = session?.accessToken
         sessionGeneration += 1
         renewal?.cancel()
@@ -273,9 +287,11 @@ actor WorkspaceAPI {
         session = nil
         appleRefreshToken = nil
         expiry = .distantPast
-        guard let token else { return }
-        _ = try await request("auth/v1/logout", query: [.init(name: "scope", value: "local")],
-                              method: "POST", bearer: token)
+        guard let token else { return nil }
+        return Task {
+            _ = try await request("auth/v1/logout", query: [.init(name: "scope", value: "local")],
+                                  method: "POST", bearer: token)
+        }
     }
 
     func workspaces() async throws -> [Workspace] {
@@ -333,7 +349,7 @@ actor WorkspaceAPI {
 
     func onboardWorkspace(name: String) async throws -> UUID {
         try await rpc("onboard_workspace", body: [
-            "p_name": name, "p_nickname": "Aedrova", "p_provider": "auto"
+            "p_name": name, "p_nickname": "Aedrova", "p_provider": "codex"
         ])
     }
 
@@ -401,7 +417,7 @@ actor WorkspaceAPI {
     }
 
     func inventory(workspace: UUID, section: String, query: String = "", channel: UUID? = nil) async throws -> ChatInventory {
-        guard ["activity", "search", "people"].contains(section), query.unicodeScalars.count <= 200 else {
+        guard ["activity", "search", "people", "saved", "pinned"].contains(section), query.unicodeScalars.count <= 200 else {
             throw WorkspaceError.invalidInput
         }
         var body = ["p_workspace": workspace.uuidString, "p_section": section, "p_query": query]
@@ -497,6 +513,38 @@ actor WorkspaceAPI {
             return []
         }
     }
+
+    func messageInteractions(ids: [UUID]) async throws -> [MessageInteraction] {
+        var result: [MessageInteraction] = []
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            let batch: [MessageInteraction] = try await rpc("message_interactions", body: [
+                "p_ids": ids[start..<min(start + 100, ids.count)].map(\.uuidString)
+            ])
+            result.append(contentsOf: batch)
+        }
+        return result
+    }
+
+    func setReaction(message: UUID, emoji: String, present: Bool) async throws {
+        let body: [String: Any] = ["p_message": message.uuidString,
+                                   "p_emoji": emoji, "p_present": present]
+        _ = try await authenticatedData("rest/v1/rpc/set_message_reaction", method: "POST",
+                                        body: JSONSerialization.data(withJSONObject: body))
+    }
+
+    func setMessageMark(_ mark: MessageMark, message: UUID, present: Bool) async throws {
+        let _: [String: String] = try await rpc("chat_action", body: [
+            "p_action": mark.rawValue, "p_data": ["message": message.uuidString, "present": present]
+        ])
+    }
+
+    func unsendMessage(_ message: UUID) async throws {
+        let body: [String: Any] = ["p_message": message.uuidString]
+        _ = try await authenticatedData("rest/v1/rpc/unsend_message", method: "POST",
+                                        body: JSONSerialization.data(withJSONObject: body))
+    }
+
+    enum MessageMark: String { case pinned, saved }
 
     func messages(conversation: UUID, parent: UUID?, before: Int64? = nil, after: Int64? = nil) async throws -> [Message] {
         var body: [String: Any] = ["p_channel": conversation.uuidString, "p_limit": ChatSnapshot.pageSize]
