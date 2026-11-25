@@ -669,22 +669,49 @@ private struct WorkspacePanel: View {
                 } else {
                     if loading { ProgressView().accessibilityLabel("Updating results") }
                     ForEach(entries) { entry in
+                        let unread = entry.notification != nil && entry.seenAt == nil
                         Button { Task { await openEntry(entry) } } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                if let kind = entry.notification {
-                                    Label(kind == "dm" ? "Direct message" : kind.capitalized,
-                                          systemImage: entry.seenAt == nil ? "circle.fill" : "circle")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Text(ChatView.displayText(entry.body)).lineLimit(3)
+                            HStack(alignment: .top, spacing: 14) {
+                                Image(systemName: entry.notification == nil ? "text.bubble"
+                                      : entry.notification == "dm" ? "person" : "at")
+                                    .font(.system(size: 17, weight: .semibold))
                                     .foregroundStyle(MobileTheme.ink)
+                                    .frame(width: 44, height: 44)
+                                    .background(MobileTheme.canvas, in: Circle())
+                                    .aedrovaGlass(Circle())
+                                VStack(alignment: .leading, spacing: 3) {
+                                    if let kind = entry.notification {
+                                        Text(kind == "dm" ? "Direct message" : kind.capitalized)
+                                            .font(unread ? MobileType.headerTitle : MobileType.rowTitle)
+                                            .foregroundStyle(MobileTheme.ink)
+                                    }
+                                    Text(ChatView.displayText(entry.body))
+                                        .font(.footnote)
+                                        .foregroundStyle(entry.notification == nil ? MobileTheme.ink : MobileTheme.muted)
+                                        .lineLimit(entry.notification == nil ? 3 : 2)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                Spacer(minLength: 8)
+                                if unread {
+                                    Circle().fill(MobileTheme.ink).frame(width: 8, height: 8)
+                                        .padding(.top, 8)
+                                        .accessibilityLabel("Unread")
+                                }
                             }
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                             .contentShape(.rect)
                         }
                         .disabled(opening)
-                        .listRowBackground(MobileTheme.surface)
-                        .listRowSeparatorTint(MobileTheme.line)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 30, bottom: 4, trailing: 24))
+                        .listRowBackground(
+                            RoundedRectangle(cornerRadius: 20)
+                                .fill(MobileTheme.surface)
+                                .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(MobileTheme.line.opacity(0.8), lineWidth: 1))
+                                .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
+                                .padding(.horizontal, 16).padding(.vertical, 2)
+                        )
+                        .listRowSeparator(.hidden)
                     }
                 }
             }
