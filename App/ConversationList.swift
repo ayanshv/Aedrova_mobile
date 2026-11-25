@@ -224,11 +224,33 @@ struct ConversationList: View {
                     .padding(.vertical, 6)
                     .listRowBackground(MobileTheme.surface)
                 }
+                Section("At a glance") {
+                    LabeledContent {
+                        Text("\(conversations.filter { !$0.isDirect }.count)")
+                    } label: { Label("Channels", systemImage: "number") }
+                    LabeledContent {
+                        Text("\(conversations.filter { $0.isDirect }.count)")
+                    } label: { Label("Direct messages", systemImage: "bubble.left.and.bubble.right") }
+                    LabeledContent {
+                        Text("\(people.keys.filter { $0 != user }.count)")
+                    } label: { Label("Teammates", systemImage: "person.2") }
+                    LabeledContent {
+                        Text("\(unread.values.reduce(0, +))")
+                    } label: { Label("Unread", systemImage: "envelope.badge") }
+                }
+                .listRowBackground(MobileTheme.surface)
                 Section {
                     NavigationLink {
                         AppSettingsView(store: store) { mutedList }
                     } label: {
                         Label("Settings", systemImage: "gearshape")
+                    }
+                    NavigationLink {
+                        mutedList.navigationTitle("Muted conversations")
+                    } label: {
+                        LabeledContent {
+                            Text("\(muted.count)")
+                        } label: { Label("Muted conversations", systemImage: "bell.slash") }
                     }
                     Button { dismiss() } label: {
                         Label("Switch workspace", systemImage: "square.grid.2x2")
@@ -243,12 +265,34 @@ struct ConversationList: View {
                     }
                 }
                 .listRowBackground(MobileTheme.surface)
+                Section("Help") {
+                    Link(destination: URL(string: "https://aedrova.com/support")!) {
+                        Label("Help center", systemImage: "questionmark.circle")
+                    }
+                    Link(destination: URL(string: "https://aedrova.com/privacy")!) {
+                        Label("Privacy policy", systemImage: "hand.raised")
+                    }
+                    Link(destination: URL(string: "https://aedrova.com/terms")!) {
+                        Label("Terms of service", systemImage: "doc.text")
+                    }
+                    LabeledContent {
+                        Text(Self.appVersion)
+                    } label: { Label("Version", systemImage: "info.circle") }
+                }
+                .listRowBackground(MobileTheme.surface)
             }
             .aedrovaGroupedRows()
             .navigationTitle("You")
             .toolbar(.visible, for: .navigationBar)
                 .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    private static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "\(short) (\(build))"
     }
 
     private var mutedList: some View {
