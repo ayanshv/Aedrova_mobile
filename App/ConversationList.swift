@@ -65,6 +65,7 @@ struct ConversationList: View {
     @State private var guideDismissed = false
     @State private var muted: Set<UUID> = []
     @State private var showingTeamInvite = false
+    @AppStorage(MobileSettingKey.unreadBadges) private var showBadges = true
     @State private var channelOrder: [Conversation] = []
     @State private var directOrder: [Conversation] = []
 
@@ -78,11 +79,11 @@ struct ConversationList: View {
         TabView(selection: $tab) {
             channelsTab
                 .tabItem { Label("Channels", systemImage: "number") }
-                .badge(channelUnread)
+                .badge(showBadges ? channelUnread : 0)
                 .tag(Tab.channels)
             messagesTab
                 .tabItem { Label("Messages", systemImage: "bubble.left.and.bubble.right") }
-                .badge(directUnread)
+                .badge(showBadges ? directUnread : 0)
                 .tag(Tab.messages)
             activityTab
                 .tabItem { Label("Activity", systemImage: "bell") }
@@ -95,7 +96,7 @@ struct ConversationList: View {
                 .tag(Tab.you)
         }
         .tint(MobileTheme.accent)
-        .sensoryFeedback(.selection, trigger: tab)
+        .haptic(.selection, trigger: tab)
         .task {
             if let cached = store.cache.conversations(workspace.id) {
                 applyConversations(cached)
@@ -222,6 +223,11 @@ struct ConversationList: View {
                     .listRowBackground(MobileTheme.surface)
                 }
                 Section {
+                    NavigationLink {
+                        AppSettingsView(store: store) { mutedList }
+                    } label: {
+                        Label("Settings", systemImage: "gearshape")
+                    }
                     Button { dismiss() } label: {
                         Label("Switch workspace", systemImage: "square.grid.2x2")
                     }
@@ -236,12 +242,38 @@ struct ConversationList: View {
                 }
                 .listRowBackground(MobileTheme.surface)
             }
-            .tint(MobileTheme.link)
-            .aedrovaPanelRows()
+            .aedrovaGroupedRows()
             .navigationTitle("You")
             .toolbar(.visible, for: .navigationBar)
                 .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    private var mutedList: some View {
+        let rows = conversations.filter { muted.contains($0.id) }
+        return List {
+            if rows.isEmpty {
+                ContentUnavailableView("No muted conversations", systemImage: "bell",
+                                       description: Text("Swipe a channel or message left and tap Mute to quiet it."))
+                    .listRowBackground(Color.clear)
+            } else {
+                ForEach(rows) { conversation in
+                    HStack {
+                        Label(conversation.title(user: user, people: people),
+                              systemImage: conversation.isDirect ? "person" : "number")
+                        Spacer()
+                        Button("Unmute") { toggleMute(conversation, to: false) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
+                    .listRowBackground(MobileTheme.surface)
+                }
+            }
+        }
+        .aedrovaGroupedRows()
+        .navigationTitle("Muted conversations")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
     }
 
     // MARK: Lists
@@ -335,7 +367,7 @@ struct ConversationList: View {
                         .foregroundStyle(MobileTheme.muted)
                         .accessibilityLabel("Muted")
                 }
-                if count > 0 && !isMuted {
+                if count > 0 && !isMuted && showBadges {
                     Text(count > 99 ? "99+" : String(count))
                         .font(.caption.weight(.bold))
                         .monospacedDigit()

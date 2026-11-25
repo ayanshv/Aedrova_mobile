@@ -5,6 +5,8 @@ import UIKit
 @main
 struct AedrovaApp: App {
     @State private var store = WorkspaceStore()
+    @AppStorage(MobileSettingKey.appearance) private var appearance = "system"
+    @AppStorage(MobileSettingKey.hideInSwitcher) private var hideInSwitcher = true
 
     var body: some Scene {
         WindowGroup {
@@ -20,8 +22,9 @@ struct AedrovaApp: App {
             .id(store.user)
             .overlay { LaunchCover() }
             .tint(MobileTheme.accent)
+            .preferredColorScheme(mobileColorScheme(appearance))
             .background {
-                if store.user != nil { WorkspacePrivacyCover() }
+                if store.user != nil && hideInSwitcher { WorkspacePrivacyCover() }
             }
         }
     }
@@ -321,7 +324,7 @@ private struct SignInView: View {
             }
             .controlSize(.large)
             .disabled(store.signingIn || store.signingOut)
-            .sensoryFeedback(.impact(weight: .light), trigger: store.signingIn) { _, started in started }
+            .haptic(.impact(weight: .light), trigger: store.signingIn) { _, started in started }
             #if DEBUG
             Button("Open local demo", action: store.openDemo)
                 .font(.footnote).foregroundStyle(.secondary).padding(.top, 36)
@@ -444,7 +447,7 @@ private struct WorkspaceList: View {
         .foregroundStyle(MobileTheme.ink)
         .background { WorkspaceAmbience() }
         .toolbarBackground(.hidden, for: .navigationBar)
-        .sensoryFeedback(.impact(weight: .light), trigger: openedWorkspace)
+        .haptic(.impact(weight: .light), trigger: openedWorkspace)
         .refreshable { await load() }
         .task { await load() }
         .sheet(isPresented: $showingAccount) { AccountSettingsSheet(store: store) }

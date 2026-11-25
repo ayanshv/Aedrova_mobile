@@ -44,6 +44,14 @@ extension View {
             .toolbarBackground(.visible, for: .navigationBar)
     }
 
+    /// Rounded, inset groups on the tinted canvas, like the system Settings app.
+    func aedrovaGroupedRows() -> some View {
+        listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .tint(MobileTheme.link)
+            .aedrovaScreen()
+    }
+
     func aedrovaPanelRows() -> some View {
         listStyle(.plain)
             .scrollContentBackground(.hidden)

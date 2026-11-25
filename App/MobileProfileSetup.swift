@@ -47,7 +47,7 @@ struct MobileProfileGate<Content: View>: View {
     }
 }
 
-private struct MobileProfileSetup: View {
+struct MobileProfileSetup: View {
     let api: WorkspaceAPI
     let profile: MobileProfile
     let finished: (MobileProfile) -> Void

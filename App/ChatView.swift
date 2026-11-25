@@ -86,6 +86,11 @@ struct ChatView: View {
     @State private var interactions: [UUID: MessageInteraction] = [:]
     @State private var activeMessageActions: Set<UUID> = []
     @State private var interactionRevision = 0
+    @AppStorage(MobileSettingKey.dmBubbles) private var dmBubbles = true
+    @AppStorage(MobileSettingKey.compact) private var compactMessages = false
+    @AppStorage(MobileSettingKey.swipeToReply) private var swipeReply = true
+    @AppStorage(MobileSettingKey.showTyping) private var showTyping = true
+    @AppStorage(MobileSettingKey.shareTyping) private var shareTyping = true
     @State private var sentCount = 0
     @State private var canPinMessages = false
     private static let quickReactions = ["👍", "❤️", "😂", "🎉", "👀", "🙌"]
@@ -167,10 +172,10 @@ struct ChatView: View {
                             let grouped = groupsWithPrevious(index, in: messages, unreadID: unreadID)
                             messageRow(row, grouped: grouped,
                                        showThreadAction: !groupsWithPrevious(index + 1, in: messages, unreadID: unreadID))
-                                .swipeToReply(enabled: parentID == nil && !row.agent && !row.pending) {
+                                .swipeToReply(enabled: swipeReply && parentID == nil && !row.agent && !row.pending) {
                                     thread = row
                                 }
-                                .padding(.top, grouped || index == 0 || beginsDay(index, in: messages) ? 2 : 16)
+                                .padding(.top, grouped || index == 0 || beginsDay(index, in: messages) ? 2 : (compactMessages ? 8 : 16))
                                 .padding(focusID == row.id ? 8 : 0)
                                 .background {
                                     if focusID == row.id {
@@ -326,9 +331,9 @@ struct ChatView: View {
             if !active { reportTyping(active: false) }
         }
         .onDisappear { reportTyping(active: false) }
-        .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
-        .sensoryFeedback(.selection, trigger: interactionRevision)
-        .sensoryFeedback(.error, trigger: showModerationNotice) { _, shown in shown }
+        .haptic(.impact(weight: .light), trigger: sentCount)
+        .haptic(.selection, trigger: interactionRevision)
+        .haptic(.error, trigger: showModerationNotice) { _, shown in shown }
         .task(id: workspace.id) {
             guard !store.isDemo else { return }
             let allowed = (try? await store.api.canInvite(workspace: workspace.id, user: user)) ?? false
@@ -468,7 +473,7 @@ struct ChatView: View {
                 }
                 .foregroundStyle(MobileTheme.muted)
             }
-            if presenceEnabled && !typers.isEmpty {
+            if presenceEnabled && showTyping && !typers.isEmpty {
                 HStack(spacing: 7) {
                     Text(typingLabel).font(.caption)
                     AedrovaActivityDots()
@@ -615,7 +620,7 @@ struct ChatView: View {
     }
 
     private func reportTyping(active: Bool) {
-        guard presenceEnabled || (!active && typingReported) else { return }
+        guard (presenceEnabled && shareTyping) || (!active && typingReported) else { return }
         let now = ContinuousClock().now
         if let last = typingAt, active && last.duration(to: now) < .seconds(3) { return }
         if !active && !typingReported { return }
@@ -732,7 +737,7 @@ struct ChatView: View {
             Text(row.agent ? "\(row.author) · Agent" : displayAuthor(row))
                 .font(MobileType.author)
             Text(Self.linkedText(row.body))
-                .font(MobileType.message)
+                .messageFont()
                 .lineSpacing(2)
                 .tint(MobileTheme.link)
         }
@@ -788,7 +793,7 @@ struct ChatView: View {
     }
 
     @ViewBuilder private func messageRow(_ row: Row, grouped: Bool = false, showThreadAction: Bool = false) -> some View {
-        if conversation.isDirect && !row.agent {
+        if conversation.isDirect && dmBubbles && !row.agent {
             bubbleRow(row, last: showThreadAction)
         } else {
         HStack(alignment: .top, spacing: 10) {
@@ -816,7 +821,7 @@ struct ChatView: View {
                         .foregroundStyle(MobileTheme.muted)
                 }
                 Text(Self.linkedText(row.body))
-                    .font(MobileType.message)
+                    .messageFont()
                     .lineSpacing(2)
                     .foregroundStyle(MobileTheme.ink)
                     .tint(MobileTheme.link)
@@ -872,7 +877,7 @@ struct ChatView: View {
                             .foregroundStyle(MobileTheme.muted)
                     }
                     Text(Self.linkedText(row.body, onAccent: own))
-                        .font(MobileType.message)
+                        .messageFont()
                         .lineSpacing(2)
                         .foregroundStyle(own ? Color.white : MobileTheme.ink)
                         .tint(own ? Color.white : MobileTheme.link)

@@ -40,7 +40,7 @@ private struct SwipeToReply: ViewModifier {
                             if reached { action() }
                         }
                 )
-                .sensoryFeedback(.impact(weight: .medium), trigger: fired)
+                .haptic(.impact(weight: .medium), trigger: fired)
         } else {
             content
         }
