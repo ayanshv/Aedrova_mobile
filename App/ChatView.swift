@@ -146,7 +146,7 @@ struct ChatView: View {
                             AedrovaState(title: parentID == nil ? "Start the conversation" : "Start the thread",
                                          detail: "Send a message to get started.", symbol: "bubble.left")
                         } else if !loaded && loadError == nil {
-                            ProgressView("Loading messages")
+                            MessageListSkeleton().padding(.top, 8)
                         }
                         let messages = rows
                         let unreadID = firstUnread

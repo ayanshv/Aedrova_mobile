@@ -43,6 +43,8 @@ struct ConversationList: View {
     @State private var showingAccount = false
     @State private var guideDismissed = false
     @State private var keyboardUp = false
+    @State private var muted: Set<UUID> = []
+    @State private var lastRowSwipe = Date.distantPast
     @State private var showingTeamInvite = false
 
     private var visibleGuide: MobileOnboardingGoal? { guideDismissed ? nil : onboardingGoal }
@@ -78,6 +80,7 @@ struct ConversationList: View {
                         .simultaneousGesture(DragGesture(minimumDistance: 18).onEnded { drag in
                             let direction: CGFloat = layoutDirection == .rightToLeft ? 1 : -1
                             if drag.translation.width * direction > 48
+                                && Date.now.timeIntervalSince(lastRowSwipe) > 0.5
                                 && abs(drag.translation.width) > abs(drag.translation.height) {
                                 setSidebar(false)
                             }
@@ -118,7 +121,9 @@ struct ConversationList: View {
             if let cached = store.cache.conversations(workspace.id) {
                 applyConversations(cached)
             }
+            async let refreshed: Void = refreshMuted()
             await load()
+            await refreshed
         }
         .task(id: scene) {
             guard scene == .active, !store.isDemo else { return }
@@ -220,7 +225,7 @@ struct ConversationList: View {
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 if !loaded && failure == nil {
-                    ProgressView("Loading conversations")
+                    ConversationListSkeleton()
                 } else if let failure {
                     AedrovaState(title: "Couldn’t load conversations", detail: failure, symbol: "wifi.slash")
                     Button("Try again") { Task { await load() } }
@@ -283,7 +288,7 @@ struct ConversationList: View {
                     Button("Try again") { Task { await load() } }
                         .buttonStyle(AedrovaTextAction())
                 } else if !loaded {
-                    ProgressView("Loading conversations")
+                    ConversationListSkeleton()
                 } else if conversations.isEmpty {
                     AedrovaState(title: "No conversations yet",
                                  detail: "Use New DM to message a teammate.", symbol: "bubble.left")
@@ -362,6 +367,8 @@ struct ConversationList: View {
                         let title = conversation.title(user: user, people: people)
                         let selected = destination?.conversation.id == conversation.id
                         let count = unread[conversation.id, default: 0]
+                        SwipeActionRow(actions: swipeActions(for: conversation, unreadCount: count),
+                                       onSwipe: { lastRowSwipe = .now }) {
                         Button { select(ChatDestination(conversation: conversation)) } label: {
                             HStack(spacing: 12) {
                                 if direct {
@@ -374,6 +381,12 @@ struct ConversationList: View {
                                     .multilineTextAlignment(.leading)
                                     .foregroundStyle(MobileTheme.ink)
                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                if muted.contains(conversation.id) {
+                                    Image(systemName: "bell.slash.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(MobileTheme.muted)
+                                        .accessibilityLabel("Muted")
+                                }
                                 if count > 0 {
                                     Text(count > 99 ? "99+" : String(count))
                                         .font(.caption.weight(.semibold))
@@ -397,6 +410,7 @@ struct ConversationList: View {
                         .buttonStyle(AedrovaPressStyle())
                         .accessibilityAddTraits(selected ? .isSelected : [])
                         .accessibilityValue(count > 0 ? "\(count) unread" : "")
+                        }
                     }
                 }
                 .padding(.vertical, 4)
@@ -408,6 +422,48 @@ struct ConversationList: View {
     private struct UnreadRefresh: Equatable {
         let scene: ScenePhase
         let revision: Int
+    }
+
+    private func swipeActions(for conversation: Conversation, unreadCount: Int) -> [RowSwipeAction] {
+        let isMuted = muted.contains(conversation.id)
+        return [
+            RowSwipeAction(id: "mute", title: isMuted ? "Unmute" : "Mute",
+                           symbol: isMuted ? "bell.fill" : "bell.slash.fill",
+                           tint: MobileTheme.secondary) { toggleMute(conversation, to: !isMuted) },
+            RowSwipeAction(id: "read", title: unreadCount > 0 ? "Read" : "Unread",
+                           symbol: unreadCount > 0 ? "envelope.open.fill" : "envelope.badge.fill",
+                           tint: MobileTheme.accent) { toggleRead(conversation, markRead: unreadCount > 0) }
+        ]
+    }
+
+    private func toggleMute(_ conversation: Conversation, to value: Bool) {
+        let before = muted
+        if value { muted.insert(conversation.id) } else { muted.remove(conversation.id) }
+        guard !store.isDemo else { return }
+        Task {
+            do { try await store.api.setConversationMuted(conversation.id, muted: value) }
+            catch { if store.user == user { muted = before } }
+        }
+    }
+
+    private func toggleRead(_ conversation: Conversation, markRead: Bool) {
+        let before = unread[conversation.id, default: 0]
+        unread[conversation.id] = markRead ? 0 : max(1, before)
+        guard !store.isDemo else { return }
+        Task {
+            do {
+                if markRead { try await store.api.markConversationRead(conversation.id) }
+                else { try await store.api.markConversationUnread(conversation.id) }
+            } catch {
+                if store.user == user { unread[conversation.id] = before }
+            }
+            await refreshUnread()
+        }
+    }
+
+    private func refreshMuted() async {
+        guard !store.isDemo, store.user == user else { return }
+        if let value = try? await store.api.mutedConversations(), store.user == user { muted = value }
     }
 
     private func refreshUnread() async {

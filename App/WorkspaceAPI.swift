@@ -546,6 +546,34 @@ actor WorkspaceAPI {
 
     enum MessageMark: String { case pinned, saved }
 
+    func mutedConversations() async throws -> Set<UUID> {
+        struct Preference: Decodable { let channelId: UUID; let mode: String }
+        let rows: [Preference] = try await read("chat_preferences", query: [
+            .init(name: "select", value: "channel_id,mode"), .init(name: "mode", value: "eq.none")
+        ])
+        return Set(rows.map(\.channelId))
+    }
+
+    func setConversationMuted(_ conversation: UUID, muted: Bool) async throws {
+        let _: [String: String] = try await rpc("chat_action", body: [
+            "p_action": "notification_mode",
+            "p_data": ["channel": conversation.uuidString, "mode": muted ? "none" : "mentions"]
+        ])
+    }
+
+    func markConversationRead(_ conversation: UUID) async throws {
+        guard let latest = try await messages(conversation: conversation, parent: nil).map(\.sequence).max() else { return }
+        try await markRead(conversation: conversation, sequence: latest)
+    }
+
+    func markConversationUnread(_ conversation: UUID) async throws {
+        guard let latest = try await messages(conversation: conversation, parent: nil)
+            .filter({ $0.unsentAt == nil }).max(by: { $0.sequence < $1.sequence }) else { return }
+        let _: [String: String] = try await rpc("chat_action", body: [
+            "p_action": "unread", "p_data": ["message": latest.id.uuidString]
+        ])
+    }
+
     func messages(conversation: UUID, parent: UUID?, before: Int64? = nil, after: Int64? = nil) async throws -> [Message] {
         var body: [String: Any] = ["p_channel": conversation.uuidString, "p_limit": ChatSnapshot.pageSize]
         body["p_parent"] = parent?.uuidString

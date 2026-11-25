@@ -336,7 +336,7 @@ private struct WorkspaceList: View {
                     Button("Try again") { Task { await load() } }
                         .buttonStyle(AedrovaTextAction())
                 } else if !loaded {
-                    ProgressView("Loading workspaces").padding(.vertical, 14)
+                    WorkspaceListSkeleton().padding(.vertical, 6)
                 } else if workspaces.isEmpty {
                     WorkspaceSetupEntry { setup = $0 }
                 }
