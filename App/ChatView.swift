@@ -86,6 +86,7 @@ struct ChatView: View {
     @State private var interactions: [UUID: MessageInteraction] = [:]
     @State private var activeMessageActions: Set<UUID> = []
     @State private var interactionRevision = 0
+    @State private var sentCount = 0
     @State private var canPinMessages = false
     private static let quickReactions = ["👍", "❤️", "😂", "🎉", "👀", "🙌"]
     @State private var snapshot: ChatSnapshot?
@@ -315,6 +316,9 @@ struct ChatView: View {
             if !active { reportTyping(active: false) }
         }
         .onDisappear { reportTyping(active: false) }
+        .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
+        .sensoryFeedback(.selection, trigger: interactionRevision)
+        .sensoryFeedback(.error, trigger: showModerationNotice) { _, shown in shown }
         .task(id: workspace.id) {
             guard !store.isDemo else { return }
             let allowed = (try? await store.api.canInvite(workspace: workspace.id, user: user)) ?? false
@@ -495,7 +499,7 @@ struct ChatView: View {
                     }
                 }
             }
-            HStack(alignment: .bottom, spacing: 12) {
+            HStack(alignment: .bottom, spacing: 2) {
                 Button { showMentions = true } label: {
                     Image(systemName: "at").font(.body.weight(.medium))
                         .foregroundStyle(MobileTheme.secondary)
@@ -507,6 +511,7 @@ struct ChatView: View {
 
                 TextField(parentID == nil ? "Message" : "Reply", text: draftText, axis: .vertical)
                     .focused($composerFocused)
+                    .submitLabel(.send)
                     .lineLimit(1...5)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1021,6 +1026,7 @@ struct ChatView: View {
                 try await store.api.send(id: request.id, conversation: conversation.id, body: request.body, parent: parentID)
             }
             guard store.user == user else { return }
+            sentCount += 1
             if store.isDemo {
                 var delivered = row
                 delivered.pending = false

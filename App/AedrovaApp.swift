@@ -273,15 +273,19 @@ private struct SignInView: View {
                             .frame(width: 24, height: 24)
                             .background(.white, in: RoundedRectangle(cornerRadius: 5))
                             .accessibilityHidden(true)
-                        Text("Continue with Google")
+                        Text("Continue with Google").fontWeight(.semibold)
                     }
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 Button { Task { await store.signIn("apple", using: browser) } } label: {
-                    Label("Sign in with Apple", systemImage: "apple.logo").frame(maxWidth: .infinity)
+                    Label("Sign in with Apple", systemImage: "apple.logo")
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(Color(uiColor: .systemBackground))
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
                 .tint(.primary)
                 if store.signingIn { ProgressView().accessibilityLabel("Signing in") }
                 if let notice = store.notice {
@@ -290,9 +294,10 @@ private struct SignInView: View {
             }
             .controlSize(.large)
             .disabled(store.signingIn || store.signingOut)
+            .sensoryFeedback(.impact(weight: .light), trigger: store.signingIn) { _, started in started }
             #if DEBUG
             Button("Open local demo", action: store.openDemo)
-                .font(.footnote).padding(.top, 20)
+                .font(.footnote).foregroundStyle(.secondary).padding(.top, 36)
                 .disabled(store.signingIn || store.signingOut)
             #endif
         }

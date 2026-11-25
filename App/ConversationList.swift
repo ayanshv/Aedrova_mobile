@@ -42,6 +42,7 @@ struct ConversationList: View {
     @State private var sidebarOpen = false
     @State private var showingAccount = false
     @State private var guideDismissed = false
+    @State private var keyboardUp = false
     @State private var showingTeamInvite = false
 
     private var visibleGuide: MobileOnboardingGoal? { guideDismissed ? nil : onboardingGoal }
@@ -88,7 +89,7 @@ struct ConversationList: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 header
-                if let goal = visibleGuide, destination != nil, !sidebarOpen {
+                if let goal = visibleGuide, destination != nil, !sidebarOpen, !keyboardUp {
                     FirstWorkspaceGuide(goal: goal, close: {
                         guideDismissed = true
                         didFinishGuide()
@@ -103,6 +104,12 @@ struct ConversationList: View {
             }
         }
         .aedrovaScreen(MobileTheme.surface)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.2)) { keyboardUp = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.2)) { keyboardUp = false }
+        }
         .toolbar(.hidden, for: .navigationBar)
         .sensoryFeedback(.selection, trigger: destination?.conversation.id) { old, new in
             old != nil && new != nil
@@ -539,7 +546,11 @@ private struct WorkspacePanel: View {
                         .listRowBackground(MobileTheme.surface)
                         .listRowSeparatorTint(MobileTheme.line)
                     }
-                    if teammates.isEmpty { Text("No teammates found.").foregroundStyle(.secondary) }
+                    if teammates.isEmpty {
+                        ContentUnavailableView("No teammates yet", systemImage: "person.2",
+                                               description: Text("Invite people to this workspace to message them directly."))
+                            .listRowBackground(Color.clear)
+                    }
                 } else {
                     if loading { ProgressView().accessibilityLabel("Updating results") }
                     ForEach(entries) { entry in
