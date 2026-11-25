@@ -5,5 +5,8 @@
 <key>CFBundleURLName</key><string>com.aedrova.desktop</string>
 <key>CFBundleURLSchemes</key><array><string>com.aedrova.mobile</string></array>
 </dict></array>
-<key>UILaunchScreen</key><dict/>
+<key>UILaunchScreen</key><dict>
+<key>UIColorName</key><string>LaunchBackground</string>
+<key>UIImageName</key><string>LaunchMark</string>
+</dict>
 </dict></plist>

@@ -18,9 +18,36 @@ struct AedrovaApp: App {
                 }
             }
             .id(store.user)
+            .overlay { LaunchCover() }
             .tint(MobileTheme.accent)
             .background {
                 if store.user != nil { WorkspacePrivacyCover() }
+            }
+        }
+    }
+}
+
+/// Repeats the launch screen for a moment, then lets the app settle in underneath it.
+private struct LaunchCover: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = true
+    @State private var lifted = false
+
+    var body: some View {
+        if visible {
+            ZStack {
+                Color("LaunchBackground").ignoresSafeArea()
+                Image("LaunchMark")
+                    .scaleEffect(lifted && !reduceMotion ? 1.12 : 1)
+            }
+            .opacity(lifted ? 0 : 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task {
+                try? await Task.sleep(for: .milliseconds(reduceMotion ? 120 : 260))
+                withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.38)) { lifted = true }
+                try? await Task.sleep(for: .milliseconds(450))
+                visible = false
             }
         }
     }
