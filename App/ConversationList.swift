@@ -410,15 +410,17 @@ struct ConversationList: View {
         if direct {
             Text(initials(title))
                 .font(MobileType.initials(15))
-                .foregroundStyle(.white)
+                .foregroundStyle(MobileTheme.ink)
                 .frame(width: 44, height: 44)
-                .background(WorkspacePalette.gradient(for: conversation.id), in: Circle())
+                .background(MobileTheme.canvas, in: Circle())
+                .aedrovaGlass(Circle())
         } else {
             Image(systemName: "number")
                 .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(MobileTheme.accent)
+                .foregroundStyle(MobileTheme.ink)
                 .frame(width: 44, height: 44)
-                .background(MobileTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                .background(MobileTheme.canvas, in: RoundedRectangle(cornerRadius: 14))
+                .aedrovaGlass(RoundedRectangle(cornerRadius: 14))
         }
     }
 
