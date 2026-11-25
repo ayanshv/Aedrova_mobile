@@ -289,7 +289,18 @@ struct ConversationList: View {
                         if direct { directOrder = moved } else { channelOrder = moved }
                     }
                 } header: {
-                    Text(direct ? "Direct messages" : "Channels").font(MobileType.label)
+                    HStack(spacing: 8) {
+                        Text(direct ? "Direct messages" : "Channels")
+                            .font(MobileType.label)
+                            .foregroundStyle(MobileTheme.secondary)
+                        Text("\(rows.count)")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(MobileTheme.secondary)
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(MobileTheme.control, in: Capsule())
+                    }
+                    .textCase(nil)
+                    .padding(.leading, 12)
                 }
             }
         }
@@ -301,17 +312,22 @@ struct ConversationList: View {
         let title = conversation.title(user: user, people: people)
         let count = unread[conversation.id, default: 0]
         let isMuted = muted.contains(conversation.id)
+        let topic = (conversation.topic ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return NavigationLink(value: ChatDestination(conversation: conversation)) {
-            HStack(spacing: 12) {
-                if direct {
-                    AedrovaInitials(name: title)
-                } else {
-                    AedrovaGlyph(symbol: "number", highlighted: true)
+            HStack(spacing: 14) {
+                conversationTile(conversation, title: title, direct: direct)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(count > 0 ? MobileType.headerTitle : MobileType.rowTitle)
+                        .foregroundStyle(MobileTheme.ink)
+                        .lineLimit(1)
+                    if !direct, !topic.isEmpty {
+                        Text(topic)
+                            .font(.footnote)
+                            .foregroundStyle(MobileTheme.muted)
+                            .lineLimit(1)
+                    }
                 }
-                Text(title)
-                    .font(count > 0 ? MobileType.rowTitle.weight(.semibold) : MobileType.rowTitle)
-                    .foregroundStyle(MobileTheme.ink)
-                    .lineLimit(1)
                 Spacer(minLength: 8)
                 if isMuted {
                     Image(systemName: "bell.slash.fill")
@@ -324,15 +340,22 @@ struct ConversationList: View {
                         .font(.caption.weight(.bold))
                         .monospacedDigit()
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .padding(.horizontal, 9).padding(.vertical, 3)
                         .background(MobileTheme.accent, in: Capsule())
                         .accessibilityHidden(true)
                 }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: 52)
         }
-        .listRowBackground(MobileTheme.surface)
-        .listRowSeparatorTint(MobileTheme.line)
+        .listRowInsets(EdgeInsets(top: 4, leading: 30, bottom: 4, trailing: 24))
+        .listRowBackground(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(MobileTheme.surface)
+                .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(MobileTheme.line.opacity(0.8), lineWidth: 1))
+                .shadow(color: MobileTheme.accent.opacity(0.06), radius: 8, y: 3)
+                .padding(.horizontal, 16).padding(.vertical, 2)
+        )
+        .listRowSeparator(.hidden)
         .accessibilityValue(count > 0 ? "\(count) unread" : "")
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button { toggleRead(conversation, markRead: count > 0) } label: {
@@ -346,6 +369,22 @@ struct ConversationList: View {
                 Label(isMuted ? "Unmute" : "Mute", systemImage: isMuted ? "bell.fill" : "bell.slash.fill")
             }
             .tint(MobileTheme.secondary)
+        }
+    }
+
+    @ViewBuilder private func conversationTile(_ conversation: Conversation, title: String, direct: Bool) -> some View {
+        if direct {
+            Text(initials(title))
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(WorkspacePalette.gradient(for: conversation.id), in: Circle())
+        } else {
+            Image(systemName: "number")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(MobileTheme.accent)
+                .frame(width: 44, height: 44)
+                .background(MobileTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
         }
     }
 

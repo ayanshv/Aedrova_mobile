@@ -56,56 +56,44 @@ struct WorkspaceHeroCard: View {
 
     var body: some View {
         Button(action: open) {
-            ZStack(alignment: .topLeading) {
-                WorkspacePalette.gradient(for: workspace.id)
-                Image("LaunchMark")
-                    .resizable().scaledToFit()
-                    .frame(width: 200)
-                    .opacity(0.20)
-                    .blendMode(.plusLighter)
-                    .offset(x: 175, y: -30)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 0) {
-                    AedrovaInitials(name: workspace.name, size: 54, emphasized: false)
-                        .opacity(0)
-                        .overlay {
-                            Text(initials)
-                                .font(.system(size: 19, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                                .frame(width: 54, height: 54)
-                                .background(.white.opacity(0.20), in: RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.28)))
-                        }
-                    Spacer(minLength: 22)
-                    Text(lastOpened == nil ? "START HERE" : "CONTINUE")
-                        .font(.system(.caption2, weight: .bold)).tracking(1.2)
-                        .foregroundStyle(.white.opacity(0.78))
+            HStack(spacing: 16) {
+                Text(initials)
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(width: 58, height: 58)
+                    .background(WorkspacePalette.gradient(for: workspace.id), in: RoundedRectangle(cornerRadius: 18))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(lastOpened == nil ? "Start here" : "Continue")
+                        .font(.system(.caption, weight: .semibold))
+                        .foregroundStyle(MobileTheme.accent)
                     Text(workspace.name)
                         .font(MobileType.workspaceTitle)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(MobileTheme.ink)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
-                        .padding(.top, 2)
-                    HStack {
-                        Text(WorkspaceHistory.summary(lastOpened))
-                            .font(.footnote)
-                            .foregroundStyle(.white.opacity(0.82))
-                        Spacer()
-                        Image(systemName: "arrow.right")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(.white.opacity(0.22), in: Circle())
-                    }
-                    .padding(.top, 6)
+                    Text(WorkspaceHistory.summary(lastOpened))
+                        .font(.footnote)
+                        .foregroundStyle(MobileTheme.muted)
                 }
-                .padding(20)
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.right")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+                    .background(MobileTheme.accent, in: Circle())
             }
-            .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
-            .clipShape(RoundedRectangle(cornerRadius: 28))
-            .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(.white.opacity(0.22), lineWidth: 1))
-            .shadow(color: Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.28), radius: 22, y: 12)
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 110, alignment: .leading)
+            .background(MobileTheme.surface, in: RoundedRectangle(cornerRadius: 28))
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [MobileTheme.accent.opacity(0.0), MobileTheme.accent.opacity(0.55),
+                                        MobileTheme.accent.opacity(0.0)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(height: 1.5)
+                    .padding(.horizontal, 36)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(MobileTheme.line.opacity(0.9), lineWidth: 1))
+            .shadow(color: MobileTheme.accent.opacity(0.10), radius: 18, y: 8)
             .contentShape(.rect)
         }
         .buttonStyle(AedrovaPressStyle())

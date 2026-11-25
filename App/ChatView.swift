@@ -853,49 +853,52 @@ struct ChatView: View {
 
     private func bubbleRow(_ row: Row, last: Bool) -> some View {
         let own = row.isOwn
-        return HStack(alignment: .bottom, spacing: 8) {
-            if own {
-                Spacer(minLength: 56)
-            } else if last {
-                ChatProfilePhoto(store: store, path: row.senderID.flatMap { participants[$0]?.avatarPath },
-                                 name: displayAuthor(row), isOwn: false)
-                    .scaleEffect(0.82)
-                    .frame(width: 28, height: 28)
-            } else {
-                Color.clear.frame(width: 28, height: 1).accessibilityHidden(true)
-            }
-            VStack(alignment: own ? .trailing : .leading, spacing: 3) {
-                if interactions[row.id]?.pinned == true {
-                    Label("Pinned", systemImage: "pin.fill")
-                        .font(MobileType.meta)
-                        .foregroundStyle(MobileTheme.muted)
+        return VStack(alignment: own ? .trailing : .leading, spacing: 3) {
+            HStack(alignment: .bottom, spacing: 8) {
+                if own {
+                    Spacer(minLength: 56)
+                } else if last {
+                    ChatProfilePhoto(store: store, path: row.senderID.flatMap { participants[$0]?.avatarPath },
+                                     name: displayAuthor(row), isOwn: false)
+                        .scaleEffect(0.82)
+                        .frame(width: 28, height: 28)
+                } else {
+                    Color.clear.frame(width: 28, height: 1).accessibilityHidden(true)
                 }
-                Text(Self.linkedText(row.body, onAccent: own))
-                    .font(MobileType.message)
-                    .lineSpacing(2)
-                    .foregroundStyle(own ? Color.white : MobileTheme.ink)
-                    .tint(own ? Color.white : MobileTheme.link)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 13).padding(.vertical, 8)
-                    .background(own ? MobileTheme.accent : MobileTheme.control,
-                                in: UnevenRoundedRectangle(topLeadingRadius: 18,
-                                                           bottomLeadingRadius: !own && last ? 5 : 18,
-                                                           bottomTrailingRadius: own && last ? 5 : 18,
-                                                           topTrailingRadius: 18))
-                    .contextMenu { messageActions(row) } preview: { messagePreview(row) }
-                    .opacity(row.pending ? 0.6 : 1)
-                reactionChips(row)
-                if row.pending {
-                    Text("Sending").font(MobileType.meta).foregroundStyle(MobileTheme.muted)
-                } else if last, row.createdAt != .distantPast {
-                    Text(row.createdAt, style: .time)
-                        .font(MobileType.meta).foregroundStyle(MobileTheme.muted)
-                        .padding(.horizontal, 4)
+                VStack(alignment: own ? .trailing : .leading, spacing: 3) {
+                    if interactions[row.id]?.pinned == true {
+                        Label("Pinned", systemImage: "pin.fill")
+                            .font(MobileType.meta)
+                            .foregroundStyle(MobileTheme.muted)
+                    }
+                    Text(Self.linkedText(row.body, onAccent: own))
+                        .font(MobileType.message)
+                        .lineSpacing(2)
+                        .foregroundStyle(own ? Color.white : MobileTheme.ink)
+                        .tint(own ? Color.white : MobileTheme.link)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 13).padding(.vertical, 8)
+                        .background(own ? MobileTheme.accent : MobileTheme.control,
+                                    in: UnevenRoundedRectangle(topLeadingRadius: 18,
+                                                               bottomLeadingRadius: !own && last ? 5 : 18,
+                                                               bottomTrailingRadius: own && last ? 5 : 18,
+                                                               topTrailingRadius: 18))
+                        .contextMenu { messageActions(row) } preview: { messagePreview(row) }
+                        .opacity(row.pending ? 0.6 : 1)
+                    reactionChips(row)
                 }
+                if !own { Spacer(minLength: 56) }
             }
-            if !own { Spacer(minLength: 56) }
+            if row.pending {
+                Text("Sending").font(MobileType.meta).foregroundStyle(MobileTheme.muted)
+                    .padding(.horizontal, own ? 4 : 40)
+            } else if last, row.createdAt != .distantPast {
+                Text(row.createdAt, style: .time)
+                    .font(MobileType.meta).foregroundStyle(MobileTheme.muted)
+                    .padding(.horizontal, own ? 4 : 40)
+            }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: own ? .trailing : .leading)
     }
 
     private func updateModeration(_ action: ChatModeration, reason: String? = nil) async {
