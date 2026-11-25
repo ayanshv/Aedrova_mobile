@@ -59,13 +59,14 @@ struct WorkspaceHeroCard: View {
             HStack(spacing: 16) {
                 Text(initials)
                     .font(MobileType.initials(20))
-                    .foregroundStyle(MobileTheme.accent)
+                    .foregroundStyle(MobileTheme.ink)
                     .frame(width: 58, height: 58)
-                    .aedrovaGlass(RoundedRectangle(cornerRadius: 18), tint: MobileTheme.accent.opacity(0.22))
+                    .background(MobileTheme.canvas, in: RoundedRectangle(cornerRadius: 18))
+                    .aedrovaGlass(RoundedRectangle(cornerRadius: 18))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(lastOpened == nil ? "Start here" : "Continue")
                         .font(.system(.caption, weight: .semibold))
-                        .foregroundStyle(MobileTheme.accent)
+                        .foregroundStyle(MobileTheme.muted)
                     Text(workspace.name)
                         .font(MobileType.workspaceTitle)
                         .foregroundStyle(MobileTheme.ink)
@@ -85,15 +86,8 @@ struct WorkspaceHeroCard: View {
             .padding(18)
             .frame(maxWidth: .infinity, minHeight: 110, alignment: .leading)
             .background(MobileTheme.surface, in: RoundedRectangle(cornerRadius: 28))
-            .overlay(alignment: .top) {
-                LinearGradient(colors: [MobileTheme.accent.opacity(0.0), MobileTheme.accent.opacity(0.55),
-                                        MobileTheme.accent.opacity(0.0)],
-                               startPoint: .leading, endPoint: .trailing)
-                    .frame(height: 1.5)
-                    .padding(.horizontal, 36)
-            }
             .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(MobileTheme.line.opacity(0.9), lineWidth: 1))
-            .shadow(color: MobileTheme.accent.opacity(0.10), radius: 18, y: 8)
+            .shadow(color: .black.opacity(0.06), radius: 18, y: 8)
             .contentShape(.rect)
         }
         .buttonStyle(AedrovaPressStyle())
@@ -120,9 +114,10 @@ struct WorkspaceRowCard: View {
             HStack(spacing: 14) {
                 Text(initials)
                     .font(MobileType.initials(16))
-                    .foregroundStyle(MobileTheme.accent)
+                    .foregroundStyle(MobileTheme.ink)
                     .frame(width: 48, height: 48)
-                    .aedrovaGlass(RoundedRectangle(cornerRadius: 15), tint: MobileTheme.accent.opacity(0.22))
+                    .background(MobileTheme.canvas, in: RoundedRectangle(cornerRadius: 15))
+                    .aedrovaGlass(RoundedRectangle(cornerRadius: 15))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(workspace.name)
                         .font(MobileType.headerTitle)

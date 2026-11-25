@@ -211,10 +211,10 @@ struct ConversationList: View {
                     HStack(spacing: 14) {
                         Text(initials(workspace.name))
                             .font(MobileType.initials(18))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(MobileTheme.ink)
                             .frame(width: 54, height: 54)
-                            .background(WorkspacePalette.gradient(for: workspace.id),
-                                        in: RoundedRectangle(cornerRadius: 16))
+                            .background(MobileTheme.canvas, in: RoundedRectangle(cornerRadius: 16))
+                            .aedrovaGlass(RoundedRectangle(cornerRadius: 16))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(workspace.name).font(MobileType.workspaceTitle)
                             Text(store.isDemo ? "Local demo" : "Current workspace")
