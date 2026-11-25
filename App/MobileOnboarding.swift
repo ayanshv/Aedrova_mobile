@@ -40,7 +40,7 @@ struct WorkspaceSetupEntry: View {
                 .frame(width: 52, height: 52).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Bring your team together")
-                    .font(.title2.weight(.semibold))
+                    .font(MobileType.workspaceTitle)
                     .accessibilityAddTraits(.isHeader)
                 Text("Start a workspace or join one with a teammate’s invite code.")
                     .font(.subheadline)
@@ -312,7 +312,7 @@ struct MobileGoalSheet: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(MobileTheme.secondary)
                     Text("What are you here to do?")
-                        .font(.largeTitle.weight(.semibold))
+                        .font(MobileType.screenTitle)
                         .accessibilityAddTraits(.isHeader)
                     Text("You can always change course. Private channels are visible to their members.")
                         .font(.subheadline)
@@ -361,7 +361,7 @@ struct FirstWorkspaceGuide: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Getting started").font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("Getting started").font(MobileType.headerTitle).accessibilityAddTraits(.isHeader)
                     Text(goal.detail).font(.footnote).foregroundStyle(MobileTheme.secondary)
                 }
                 Spacer(minLength: 0)

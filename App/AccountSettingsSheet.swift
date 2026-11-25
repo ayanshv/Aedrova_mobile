@@ -124,7 +124,7 @@ private struct AccountDeletionView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let receipt {
                     Text(receipt.completed ? "Account deletion complete" : "Deletion request received")
-                        .font(.title2.weight(.semibold))
+                        .font(MobileType.workspaceTitle)
                         .accessibilityAddTraits(.isHeader)
                     if !receipt.completed {
                         Text("Allow up to 30 days. We’ll email you when deletion is complete or if we need more information.")

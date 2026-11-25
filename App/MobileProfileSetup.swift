@@ -68,7 +68,7 @@ struct MobileProfileSetup: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 AedrovaLockup()
-                Text("Your profile").font(.largeTitle.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text("Your profile").font(MobileType.screenTitle).accessibilityAddTraits(.isHeader)
                 Text("Help teammates recognize you in your workspace.").foregroundStyle(MobileTheme.secondary)
                 PhotosPicker(selection: $pickedPhoto, matching: .images) {
                     HStack(spacing: 10) {

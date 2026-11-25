@@ -58,10 +58,10 @@ struct WorkspaceHeroCard: View {
         Button(action: open) {
             HStack(spacing: 16) {
                 Text(initials)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(MobileType.initials(20))
+                    .foregroundStyle(MobileTheme.accent)
                     .frame(width: 58, height: 58)
-                    .background(WorkspacePalette.gradient(for: workspace.id), in: RoundedRectangle(cornerRadius: 18))
+                    .aedrovaGlass(RoundedRectangle(cornerRadius: 18), tint: MobileTheme.accent.opacity(0.22))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(lastOpened == nil ? "Start here" : "Continue")
                         .font(.system(.caption, weight: .semibold))
@@ -119,10 +119,10 @@ struct WorkspaceRowCard: View {
         Button(action: open) {
             HStack(spacing: 14) {
                 Text(initials)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(MobileType.initials(16))
+                    .foregroundStyle(MobileTheme.accent)
                     .frame(width: 48, height: 48)
-                    .background(WorkspacePalette.gradient(for: workspace.id), in: RoundedRectangle(cornerRadius: 15))
+                    .aedrovaGlass(RoundedRectangle(cornerRadius: 15), tint: MobileTheme.accent.opacity(0.22))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(workspace.name)
                         .font(MobileType.headerTitle)
