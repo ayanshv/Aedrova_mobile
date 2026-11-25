@@ -643,14 +643,14 @@ private struct WorkspacePanel: View {
                         .listRowBackground(MobileTheme.surface)
                         .listRowSeparatorTint(MobileTheme.line)
                     }
-                    if entries.isEmpty && failure == nil && !loading {
-                        Text(panel == .activity ? "You’re caught up." :
-                                (query.isEmpty ? "Type to search your workspace." : "No messages found."))
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
             .aedrovaPanelRows()
+            .overlay {
+                if panel != .newMessage && entries.isEmpty && failure == nil && !loading {
+                    emptyState.offset(y: -40).allowsHitTesting(false)
+                }
+            }
             .navigationTitle(panel.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } } }
@@ -660,6 +660,20 @@ private struct WorkspacePanel: View {
                 if panel == .activity { Task { await load() } }
             }
             .refreshable { await load() }
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if panel == .activity {
+            PanelEmptyState(symbol: "bell", title: "You’re all caught up",
+                            detail: "Mentions, replies and direct messages for you will show up here.")
+        } else if term.isEmpty {
+            PanelEmptyState(symbol: "magnifyingglass", title: "Search your workspace",
+                            detail: "Find any message across channels and direct messages. Try a name, a keyword or a phrase.")
+        } else {
+            PanelEmptyState(symbol: "text.magnifyingglass", title: "No messages found",
+                            detail: "Nothing matches “\(term)”. Check the spelling or try a broader word.")
+        }
     }
 
     private var teammates: [(key: UUID, value: String)] {
