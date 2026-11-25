@@ -292,7 +292,7 @@ enum MobileOnboardingGoal: String, CaseIterable, Identifiable {
         switch self {
         case .catchUp: "Find decisions and open questions in workspace search."
         case .build: "Read Agent updates and ask about a reply. Start builds on desktop."
-        case .explore, .skipped: "Open the sidebar to find channels, DMs, and Activity."
+        case .explore, .skipped: "Use the tabs below to find channels, messages, and Activity."
         }
     }
 }
@@ -382,7 +382,7 @@ struct FirstWorkspaceGuide: View {
                         .foregroundStyle(MobileTheme.secondary)
                 }
             } else {
-                Button(goal == .catchUp ? "Search workspace" : "Open sidebar", action: next)
+                Button(goal == .catchUp ? "Search workspace" : "Browse messages", action: next)
                     .buttonStyle(AedrovaTextAction())
             }
         }

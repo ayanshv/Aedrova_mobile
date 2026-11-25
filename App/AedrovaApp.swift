@@ -460,7 +460,7 @@ private struct WorkspaceList: View {
             }
             .interactiveDismissDisabled()
         }
-        .navigationDestination(item: $openedWorkspace) { workspace in
+        .fullScreenCover(item: $openedWorkspace) { workspace in
             ConversationList(store: store, user: user, workspace: workspace,
                              people: workspacePeople(workspace),
                              onboardingGoal: store.onboardingGoals[workspace.id],

@@ -15,16 +15,16 @@ enum MobileType {
 }
 
 enum MobileTheme {
-    static let canvas = adaptive(0xF5F6F8, 0x1B1B1B)
+    static let canvas = adaptive(0xEEF2F9, 0x1B1B1B)
     static let surface = adaptive(0xFFFFFF, 0x222222)
-    static let control = adaptive(0xEBEBEE, 0x292929)
-    static let line = adaptive(0xE4E7EC, 0x444444)
+    static let control = adaptive(0xE3EAF6, 0x292929)
+    static let line = adaptive(0xDCE3F0, 0x444444)
     static let ink = adaptive(0x20242C, 0xF2F2F2)
     static let secondary = adaptive(0x414955, 0xBDBDBD)
     static let muted = adaptive(0x667180, 0xB0B0B0)
     static let accent = adaptive(0x246BFD, 0x246BFD)
     static let link = adaptive(0x1954D1, 0xA6C2FF)
-    static let selection = adaptive(0xEDF3FF, 0x353535)
+    static let selection = adaptive(0xE2ECFF, 0x353535)
 
     private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in

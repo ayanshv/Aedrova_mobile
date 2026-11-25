@@ -642,7 +642,7 @@ struct ChatView: View {
     }
 
     /// Web addresses become blue, underlined links that open the site when tapped.
-    static func linkedText(_ body: String) -> AttributedString {
+    static func linkedText(_ body: String, onAccent: Bool = false) -> AttributedString {
         let text = displayText(body)
         var result = AttributedString(text)
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
@@ -656,7 +656,7 @@ struct ChatView: View {
                   let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
             result[lower..<upper].link = url
             result[lower..<upper].underlineStyle = .single
-            result[lower..<upper].foregroundColor = MobileTheme.link
+            result[lower..<upper].foregroundColor = onAccent ? Color.white : MobileTheme.link
         }
         return result
     }
@@ -686,7 +686,111 @@ struct ChatView: View {
         }
     }
 
-    private func messageRow(_ row: Row, grouped: Bool = false, showThreadAction: Bool = false) -> some View {
+    @ViewBuilder private func messageActions(_ row: Row) -> some View {
+        Button("Copy message", systemImage: "doc.on.doc") {
+            UIPasteboard.general.string = Self.displayText(row.body)
+        }
+        if canInteract(row) {
+            Menu("React", systemImage: "face.smiling") {
+                ForEach(Self.quickReactions, id: \.self) { emoji in
+                    Button(emoji) { Task { await react(to: row, emoji: emoji) } }
+                }
+            }
+            let saved = interactions[row.id]?.saved == true
+            Button(saved ? "Remove from saved" : "Save message",
+                   systemImage: saved ? "bookmark.slash" : "bookmark") {
+                Task { await setMark(.saved, on: row, present: !saved) }
+            }
+            if canPinMessages {
+                let pinned = interactions[row.id]?.pinned == true
+                Button(pinned ? "Unpin message" : "Pin message",
+                       systemImage: pinned ? "pin.slash" : "pin") {
+                    Task { await setMark(.pinned, on: row, present: !pinned) }
+                }
+            }
+        }
+        if parentID == nil && !row.agent && !row.pending {
+            Button("Reply in thread", systemImage: "bubble.left") { thread = row }
+        }
+        if canInteract(row) && row.isOwn {
+            Button("Unsend message", systemImage: "arrow.uturn.backward", role: .destructive) {
+                Task { await unsend(row) }
+            }
+        }
+        if !store.isDemo && !row.agent && !row.pending && !row.isOwn && row.senderID != nil {
+            Button("Report message", systemImage: "flag") {
+                moderation = ChatModeration(row: row, block: false)
+            }
+            Button("Block teammate", systemImage: "hand.raised", role: .destructive) {
+                moderation = ChatModeration(row: row, block: true)
+            }
+        }
+    }
+
+    private func messagePreview(_ row: Row) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(row.agent ? "\(row.author) · Agent" : displayAuthor(row))
+                .font(MobileType.author)
+            Text(Self.linkedText(row.body))
+                .font(MobileType.message)
+                .lineSpacing(2)
+                .tint(MobileTheme.link)
+        }
+        .foregroundStyle(MobileTheme.ink)
+        .padding(16)
+        .frame(width: 300, alignment: .leading)
+        .background(MobileTheme.surface)
+    }
+
+    @ViewBuilder private func reactionChips(_ row: Row) -> some View {
+        if let reactions = interactions[row.id]?.reactions, !reactions.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(reactions) { reaction in
+                        Button {
+                            Task { await react(to: row, emoji: reaction.emoji) }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(reaction.emoji)
+                                Text("\(reaction.count)").monospacedDigit()
+                            }
+                            .font(MobileType.reaction)
+                            .foregroundStyle(reaction.mine ? MobileTheme.link : MobileTheme.secondary)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 30)
+                            .background(reaction.mine ? MobileTheme.accent.opacity(0.14) : MobileTheme.control, in: Capsule())
+                            .overlay(Capsule().strokeBorder(reaction.mine ? MobileTheme.accent.opacity(0.5) : .clear, lineWidth: 1))
+                        }
+                        .buttonStyle(AedrovaPressStyle())
+                        .accessibilityLabel("\(reaction.emoji), \(reaction.count)")
+                        .accessibilityAddTraits(reaction.mine ? .isSelected : [])
+                        .disabled(!canInteract(row) || activeMessageActions.contains(row.id))
+                    }
+                    if canInteract(row) {
+                        Menu {
+                            ForEach(Self.quickReactions, id: \.self) { emoji in
+                                Button(emoji) { Task { await react(to: row, emoji: emoji) } }
+                            }
+                        } label: {
+                            Image(systemName: "face.smiling")
+                                .font(.footnote)
+                                .foregroundStyle(MobileTheme.muted)
+                                .frame(width: 34, height: 30)
+                                .background(MobileTheme.control, in: Capsule())
+                        }
+                        .accessibilityLabel("Add reaction")
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .padding(.top, 4)
+        }
+    }
+
+    @ViewBuilder private func messageRow(_ row: Row, grouped: Bool = false, showThreadAction: Bool = false) -> some View {
+        if conversation.isDirect && !row.agent {
+            bubbleRow(row, last: showThreadAction)
+        } else {
         HStack(alignment: .top, spacing: 10) {
             if grouped {
                 Color.clear.frame(width: 34, height: 1).accessibilityHidden(true)
@@ -717,70 +821,8 @@ struct ChatView: View {
                     .foregroundStyle(MobileTheme.ink)
                     .tint(MobileTheme.link)
                     .textSelection(.enabled)
-                    .contextMenu {
-                        Button("Copy message", systemImage: "doc.on.doc") {
-                            UIPasteboard.general.string = Self.displayText(row.body)
-                        }
-                        if canInteract(row) {
-                            Menu("React", systemImage: "face.smiling") {
-                                ForEach(Self.quickReactions, id: \.self) { emoji in
-                                    Button(emoji) { Task { await react(to: row, emoji: emoji) } }
-                                }
-                            }
-                            let saved = interactions[row.id]?.saved == true
-                            Button(saved ? "Remove from saved" : "Save message",
-                                   systemImage: saved ? "bookmark.slash" : "bookmark") {
-                                Task { await setMark(.saved, on: row, present: !saved) }
-                            }
-                            if canPinMessages {
-                                let pinned = interactions[row.id]?.pinned == true
-                                Button(pinned ? "Unpin message" : "Pin message",
-                                       systemImage: pinned ? "pin.slash" : "pin") {
-                                    Task { await setMark(.pinned, on: row, present: !pinned) }
-                                }
-                            }
-                        }
-                        if parentID == nil && !row.agent && !row.pending {
-                            Button("Reply in thread", systemImage: "bubble.left") { thread = row }
-                        }
-                        if canInteract(row) && row.isOwn {
-                            Button("Unsend message", systemImage: "arrow.uturn.backward", role: .destructive) {
-                                Task { await unsend(row) }
-                            }
-                        }
-                        if !store.isDemo && !row.agent && !row.pending && !row.isOwn && row.senderID != nil {
-                            Button("Report message", systemImage: "flag") {
-                                moderation = ChatModeration(row: row, block: false)
-                            }
-                            Button("Block teammate", systemImage: "hand.raised", role: .destructive) {
-                                moderation = ChatModeration(row: row, block: true)
-                            }
-                        }
-                    }
-                if let reactions = interactions[row.id]?.reactions, !reactions.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 6) {
-                            ForEach(reactions) { reaction in
-                                Button {
-                                    Task { await react(to: row, emoji: reaction.emoji) }
-                                } label: {
-                                    Text("\(reaction.emoji) \(reaction.count)")
-                                        .font(MobileType.reaction)
-                                        .padding(.horizontal, 9)
-                                        .frame(minHeight: 32)
-                                        .background(reaction.mine ? MobileTheme.accent.opacity(0.16) : MobileTheme.surface,
-                                                    in: Capsule())
-                                        .overlay(Capsule().strokeBorder(MobileTheme.line))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("\(reaction.emoji), \(reaction.count)")
-                                .accessibilityAddTraits(reaction.mine ? .isSelected : [])
-                                .disabled(!canInteract(row) || activeMessageActions.contains(row.id))
-                            }
-                        }
-                    }
-                    .scrollIndicators(.hidden)
-                }
+                    .contextMenu { messageActions(row) } preview: { messagePreview(row) }
+                reactionChips(row)
                 let guidedReply = parentID == nil && onboardingGoal != nil && row.agent
                     && row.id == rows.last(where: { $0.agent })?.id
                 if row.canFollowUp && !store.isDemo && !guidedReply {
@@ -806,6 +848,54 @@ struct ChatView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        }
+    }
+
+    private func bubbleRow(_ row: Row, last: Bool) -> some View {
+        let own = row.isOwn
+        return HStack(alignment: .bottom, spacing: 8) {
+            if own {
+                Spacer(minLength: 56)
+            } else if last {
+                ChatProfilePhoto(store: store, path: row.senderID.flatMap { participants[$0]?.avatarPath },
+                                 name: displayAuthor(row), isOwn: false)
+                    .scaleEffect(0.82)
+                    .frame(width: 28, height: 28)
+            } else {
+                Color.clear.frame(width: 28, height: 1).accessibilityHidden(true)
+            }
+            VStack(alignment: own ? .trailing : .leading, spacing: 3) {
+                if interactions[row.id]?.pinned == true {
+                    Label("Pinned", systemImage: "pin.fill")
+                        .font(MobileType.meta)
+                        .foregroundStyle(MobileTheme.muted)
+                }
+                Text(Self.linkedText(row.body, onAccent: own))
+                    .font(MobileType.message)
+                    .lineSpacing(2)
+                    .foregroundStyle(own ? Color.white : MobileTheme.ink)
+                    .tint(own ? Color.white : MobileTheme.link)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 13).padding(.vertical, 8)
+                    .background(own ? MobileTheme.accent : MobileTheme.control,
+                                in: UnevenRoundedRectangle(topLeadingRadius: 18,
+                                                           bottomLeadingRadius: !own && last ? 5 : 18,
+                                                           bottomTrailingRadius: own && last ? 5 : 18,
+                                                           topTrailingRadius: 18))
+                    .contextMenu { messageActions(row) } preview: { messagePreview(row) }
+                    .opacity(row.pending ? 0.6 : 1)
+                reactionChips(row)
+                if row.pending {
+                    Text("Sending").font(MobileType.meta).foregroundStyle(MobileTheme.muted)
+                } else if last, row.createdAt != .distantPast {
+                    Text(row.createdAt, style: .time)
+                        .font(MobileType.meta).foregroundStyle(MobileTheme.muted)
+                        .padding(.horizontal, 4)
+                }
+            }
+            if !own { Spacer(minLength: 56) }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func updateModeration(_ action: ChatModeration, reason: String? = nil) async {

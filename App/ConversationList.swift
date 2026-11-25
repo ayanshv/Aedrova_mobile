@@ -7,6 +7,27 @@ struct ChatDestination: Hashable {
     var sequence: Int64?
 }
 
+/// A person's own order for channels and direct messages, kept on this iPhone.
+enum ConversationOrder {
+    private static func key(_ user: UUID, _ workspace: UUID, _ direct: Bool) -> String {
+        "conversation.order.\(user.uuidString).\(workspace.uuidString).\(direct ? "dm" : "channel")"
+    }
+
+    static func apply(_ rows: [Conversation], user: UUID, workspace: UUID, direct: Bool) -> [Conversation] {
+        let saved = UserDefaults.standard.stringArray(forKey: key(user, workspace, direct)) ?? []
+        let position = Dictionary(saved.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return rows.enumerated().sorted { left, right in
+            let a = position[left.element.id.uuidString] ?? Int.max
+            let b = position[right.element.id.uuidString] ?? Int.max
+            return a == b ? left.offset < right.offset : a < b
+        }.map(\.element)
+    }
+
+    static func save(_ rows: [Conversation], user: UUID, workspace: UUID, direct: Bool) {
+        UserDefaults.standard.set(rows.map(\.id.uuidString), forKey: key(user, workspace, direct))
+    }
+}
+
 struct ConversationList: View {
     enum Panel: String, Identifiable {
         case newMessage, activity, search
@@ -20,6 +41,8 @@ struct ConversationList: View {
         }
     }
 
+    enum Tab: Hashable { case channels, messages, activity, search, you }
+
     let store: WorkspaceStore
     let user: UUID
     let workspace: Workspace
@@ -28,24 +51,22 @@ struct ConversationList: View {
     var didFinishGuide: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.layoutDirection) private var layoutDirection
-    @AccessibilityFocusState private var sidebarFocused: Bool
-    @AccessibilityFocusState private var toggleFocused: Bool
     @State private var conversations: [Conversation] = []
     @State private var loaded = false
     @State private var loading = false
     @State private var failure: String?
     @State private var panel: Panel?
-    @State private var destination: ChatDestination?
-    @State private var sidebarOpen = false
+    @State private var tab: Tab = .channels
+    @State private var channelsPath: [ChatDestination] = []
+    @State private var messagesPath: [ChatDestination] = []
+    @State private var activityPath: [ChatDestination] = []
+    @State private var searchPath: [ChatDestination] = []
     @State private var showingAccount = false
     @State private var guideDismissed = false
-    @State private var keyboardUp = false
     @State private var muted: Set<UUID> = []
-    @State private var lastRowSwipe = Date.distantPast
     @State private var showingTeamInvite = false
+    @State private var channelOrder: [Conversation] = []
+    @State private var directOrder: [Conversation] = []
 
     private var visibleGuide: MobileOnboardingGoal? { guideDismissed ? nil : onboardingGoal }
     @State private var unread: [UUID: Int] = [:]
@@ -54,83 +75,27 @@ struct ConversationList: View {
     @State private var lastDirectoryRefresh: ContinuousClock.Instant?
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                conversationContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityHidden(sidebarOpen)
-
-                if !sidebarOpen, destination != nil {
-                    Color.clear
-                        .frame(width: 20)
-                        .frame(maxHeight: .infinity)
-                        .contentShape(.rect)
-                        .gesture(DragGesture(minimumDistance: 10).onEnded { drag in
-                            if drag.translation.width > 40
-                                && abs(drag.translation.width) > abs(drag.translation.height) {
-                                setSidebar(true)
-                            }
-                        })
-                        .accessibilityHidden(true)
-                }
-
-                if sidebarOpen {
-                    Color.black.opacity(0.28)
-                        .ignoresSafeArea(edges: .bottom)
-                        .onTapGesture { setSidebar(false) }
-                        .accessibilityHidden(true)
-                        .transition(reduceMotion ? .identity : .opacity)
-                        .zIndex(1)
-
-                    sidebar
-                        .frame(width: min(340, geometry.size.width * 0.86))
-                        .frame(maxHeight: .infinity)
-                        .background { MobileTheme.canvas.ignoresSafeArea(edges: .bottom) }
-                        .compositingGroup()
-                        .shadow(color: .black.opacity(0.15), radius: 14, x: 5)
-                        .transition(reduceMotion ? .identity : .move(edge: .leading))
-                        .accessibilityElement(children: .contain)
-                        .accessibilityAction(.escape) { setSidebar(false) }
-                        .simultaneousGesture(DragGesture(minimumDistance: 18).onEnded { drag in
-                            let direction: CGFloat = layoutDirection == .rightToLeft ? 1 : -1
-                            if drag.translation.width * direction > 48
-                                && Date.now.timeIntervalSince(lastRowSwipe) > 0.5
-                                && abs(drag.translation.width) > abs(drag.translation.height) {
-                                setSidebar(false)
-                            }
-                        })
-                        .zIndex(2)
-                }
-            }
+        TabView(selection: $tab) {
+            channelsTab
+                .tabItem { Label("Channels", systemImage: "number") }
+                .badge(channelUnread)
+                .tag(Tab.channels)
+            messagesTab
+                .tabItem { Label("Messages", systemImage: "bubble.left.and.bubble.right") }
+                .badge(directUnread)
+                .tag(Tab.messages)
+            activityTab
+                .tabItem { Label("Activity", systemImage: "bell") }
+                .tag(Tab.activity)
+            searchTab
+                .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                .tag(Tab.search)
+            youTab
+                .tabItem { Label("You", systemImage: "person.crop.circle") }
+                .tag(Tab.you)
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                header
-                if let goal = visibleGuide, destination != nil, !sidebarOpen, !keyboardUp {
-                    FirstWorkspaceGuide(goal: goal, close: {
-                        guideDismissed = true
-                        didFinishGuide()
-                    }) {
-                        if goal == .catchUp {
-                            panel = .search
-                        } else {
-                            setSidebar(true)
-                        }
-                    }
-                }
-            }
-        }
-        .aedrovaScreen(MobileTheme.surface)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.2)) { keyboardUp = true }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.2)) { keyboardUp = false }
-        }
-        .toolbar(.hidden, for: .navigationBar)
-        .sensoryFeedback(.selection, trigger: destination?.conversation.id) { old, new in
-            old != nil && new != nil
-        }
+        .tint(MobileTheme.accent)
+        .sensoryFeedback(.selection, trigger: tab)
         .task {
             if let cached = store.cache.conversations(workspace.id) {
                 applyConversations(cached)
@@ -143,7 +108,7 @@ struct ConversationList: View {
             guard scene == .active, !store.isDemo else { return }
             await listenForUpdates()
         }
-        .task(id: UnreadRefresh(scene: scene, revision: syncRevision)) {
+        .task(id: scene == .active ? syncRevision : -1) {
             guard scene == .active, !store.isDemo else { return }
             if syncRevision > 0 {
                 do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
@@ -151,9 +116,7 @@ struct ConversationList: View {
             while !Task.isCancelled {
                 await refreshUnread()
                 let now = ContinuousClock().now
-                if sidebarOpen && (lastDirectoryRefresh.map { $0.duration(to: now) >= .seconds(15) } ?? true) {
-                    await load()
-                }
+                if lastDirectoryRefresh.map({ $0.duration(to: now) >= .seconds(15) }) ?? true { await load() }
                 do { try await Task.sleep(for: .seconds(15)) } catch { return }
             }
         }
@@ -163,7 +126,8 @@ struct ConversationList: View {
         }
         .sheet(item: $panel) { section in
             WorkspacePanel(store: store, user: user, workspace: workspace, people: people,
-                           panel: section, syncRevision: syncRevision, open: open, openDM: openDM)
+                           panel: section, syncRevision: syncRevision, embedded: false,
+                           open: open, openDM: openDM)
         }
         .task {
             guard onboardingGoal != nil, !store.isDemo else { return }
@@ -175,279 +139,268 @@ struct ConversationList: View {
         .sheet(isPresented: $showingTeamInvite) {
             TeamInviteSheet(api: store.api, workspace: workspace)
         }
-    }
-
-    private var header: some View {
-        let title = destination?.conversation.title(user: user, people: people) ?? workspace.name
-
-        return HStack {
-            Button { setSidebar(!sidebarOpen) } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "chevron.backward")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(MobileTheme.link)
-                        .accessibilityHidden(true)
-                    HStack(spacing: 4) {
-                        if destination?.conversation.isDirect == false {
-                            Text("#")
-                                .foregroundStyle(MobileTheme.link)
-                                .accessibilityHidden(true)
-                        }
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(title)
-                                .foregroundStyle(MobileTheme.ink)
-                                .lineLimit(1)
-                            if let conversation = destination?.conversation {
-                                let topic = conversation.topic?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                                let context = topic.isEmpty ? workspace.name : topic
-                                Text(store.isDemo ? "Local demo · " + context : context)
-                                    .font(.caption)
-                                    .foregroundStyle(MobileTheme.muted)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                    .font(MobileType.headerTitle)
-                }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44, alignment: .leading)
-                .contentShape(.rect)
-                .aedrovaGlass(Capsule(), interactive: true)
-            }
-            .buttonStyle(AedrovaPressStyle())
-            .accessibilityLabel(title)
-            .accessibilityHint(sidebarOpen ? "Hides the channel sidebar" : "Opens the channel sidebar")
-            .accessibilityFocused($toggleFocused)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 7)
-        .aedrovaBarBackground()
-        .overlay(alignment: .bottom) { if !Self.hasGlass { Rectangle().fill(MobileTheme.line).frame(height: 1) } }
-    }
-
-    private static var hasGlass: Bool { if #available(iOS 26, *) { true } else { false } }
-
-    @ViewBuilder private var conversationContent: some View {
-        if let route = destination {
-            ChatView(store: store, user: user, workspace: workspace, conversation: route.conversation,
-                     people: people, parentID: route.parent, focusID: route.focus, focusSequence: route.sequence,
-                     sidebarVisible: sidebarOpen || panel != nil, syncRevision: syncRevision,
-                     onboardingGoal: visibleGuide, didRead: { Task { await refreshUnread() } })
-                .id(route)
-        } else {
-            VStack(alignment: .leading, spacing: 14) {
-                if !loaded && failure == nil {
-                    ConversationListSkeleton()
-                } else if let failure {
-                    AedrovaState(title: "Couldn’t load conversations", detail: failure, symbol: "wifi.slash")
-                    Button("Try again") { Task { await load() } }
-                        .buttonStyle(AedrovaTextAction())
-                } else {
-                    AedrovaState(title: "Choose a conversation",
-                                 detail: "Open the sidebar to browse channels and direct messages.", symbol: "sidebar.left")
-                    Button("Show channels") { setSidebar(true) }
-                        .buttonStyle(AedrovaTextAction())
-                }
-            }
-            .padding(24)
-        }
-    }
-
-    private var sidebar: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
-                HStack {
-                    Button { dismiss() } label: {
-                        Label("Workspaces", systemImage: "square.grid.2x2")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(MobileTheme.link)
-                            .frame(minHeight: 44)
-                            .contentShape(.rect)
-                    }
-                    Spacer(minLength: 8)
-                    Button { showingAccount = true } label: {
-                        Image(systemName: "person.crop.circle")
-                            .foregroundStyle(MobileTheme.secondary)
-                            .frame(width: 44, height: 44)
-                            .contentShape(.rect)
-                    }
-                    .accessibilityLabel("Account")
-                }
-                .buttonStyle(AedrovaPressStyle())
-
-                HStack(spacing: 12) {
-                    AedrovaInitials(name: workspace.name, size: 46, emphasized: true)
-                    Text(workspace.name)
-                        .font(MobileType.workspaceTitle)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($sidebarFocused)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8))
-                    : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-                layout {
-                    action(.newMessage, icon: "square.and.pencil", title: "New DM")
-                    action(.search, icon: "magnifyingglass", title: "Search")
-                    action(.activity, icon: "bell", title: "Activity")
-                }
-
-                section("Channels", direct: false)
-                section("Direct messages", direct: true)
-
-                if let failure {
-                    AedrovaState(title: "Couldn’t refresh conversations", detail: failure, symbol: "wifi.slash")
-                    Button("Try again") { Task { await load() } }
-                        .buttonStyle(AedrovaTextAction())
-                } else if !loaded {
-                    ConversationListSkeleton()
-                } else if conversations.isEmpty {
-                    AedrovaState(title: "No conversations yet",
-                                 detail: "Use New DM to message a teammate.", symbol: "bubble.left")
-                }
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .refreshable { await load() }
         .sheet(isPresented: $showingAccount) { AccountSettingsSheet(store: store) }
     }
 
-    private func setSidebar(_ visible: Bool) {
-        guard sidebarOpen != visible else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
-            sidebarOpen = visible
-        }
-        sidebarFocused = visible
-        toggleFocused = !visible
-        if visible && !store.isDemo {
-            Task {
-                let now = ContinuousClock().now
-                if lastDirectoryRefresh.map({ $0.duration(to: now) >= .seconds(10) }) ?? true { await load() }
-            }
+    // MARK: Tabs
+
+    private var channelsTab: some View {
+        NavigationStack(path: $channelsPath) {
+            conversationList(direct: false)
+                .navigationTitle(workspace.name)
+                .toolbar(.visible, for: .navigationBar)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { dismiss() } label: {
+                            Label("Workspaces", systemImage: "chevron.backward")
+                        }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) { EditButton() }
+                }
+                .navigationDestination(for: ChatDestination.self) { chat($0) }
         }
     }
 
+    private var messagesTab: some View {
+        NavigationStack(path: $messagesPath) {
+            conversationList(direct: true)
+                .navigationTitle("Messages")
+                .toolbar(.visible, for: .navigationBar)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { EditButton() }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { panel = .newMessage } label: { Image(systemName: "square.and.pencil") }
+                            .accessibilityLabel("New message")
+                    }
+                }
+                .navigationDestination(for: ChatDestination.self) { chat($0) }
+        }
+    }
+
+    private var activityTab: some View {
+        NavigationStack(path: $activityPath) {
+            WorkspacePanel(store: store, user: user, workspace: workspace, people: people,
+                           panel: .activity, syncRevision: syncRevision, embedded: true,
+                           open: open, openDM: openDM)
+                .toolbar(.visible, for: .navigationBar)
+                .navigationBarTitleDisplayMode(.inline)
+                .navigationDestination(for: ChatDestination.self) { chat($0) }
+        }
+    }
+
+    private var searchTab: some View {
+        NavigationStack(path: $searchPath) {
+            WorkspacePanel(store: store, user: user, workspace: workspace, people: people,
+                           panel: .search, syncRevision: syncRevision, embedded: true,
+                           open: open, openDM: openDM)
+                .toolbar(.visible, for: .navigationBar)
+                .navigationBarTitleDisplayMode(.inline)
+                .navigationDestination(for: ChatDestination.self) { chat($0) }
+        }
+    }
+
+    private var youTab: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 14) {
+                        Text(initials(workspace.name))
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .frame(width: 54, height: 54)
+                            .background(WorkspacePalette.gradient(for: workspace.id),
+                                        in: RoundedRectangle(cornerRadius: 16))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(workspace.name).font(MobileType.workspaceTitle)
+                            Text(store.isDemo ? "Local demo" : "Current workspace")
+                                .font(.footnote).foregroundStyle(MobileTheme.muted)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .listRowBackground(MobileTheme.surface)
+                }
+                Section {
+                    Button { dismiss() } label: {
+                        Label("Switch workspace", systemImage: "square.grid.2x2")
+                    }
+                    if !store.isDemo {
+                        Button { showingTeamInvite = true } label: {
+                            Label("Invite teammates", systemImage: "person.badge.plus")
+                        }
+                    }
+                    Button { showingAccount = true } label: {
+                        Label("Account and privacy", systemImage: "person.crop.circle")
+                    }
+                }
+                .listRowBackground(MobileTheme.surface)
+            }
+            .tint(MobileTheme.link)
+            .aedrovaPanelRows()
+            .navigationTitle("You")
+            .toolbar(.visible, for: .navigationBar)
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    // MARK: Lists
+
+    private func conversationList(direct: Bool) -> some View {
+        let rows = orderedRows(direct: direct)
+        return List {
+            if !direct, let goal = visibleGuide {
+                FirstWorkspaceGuide(goal: goal, close: {
+                    guideDismissed = true
+                    didFinishGuide()
+                }) {
+                    tab = goal == .catchUp ? .search : .messages
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowSeparator(.hidden)
+            }
+            if let failure {
+                AedrovaState(title: "Couldn’t refresh conversations", detail: failure, symbol: "wifi.slash")
+                    .listRowBackground(Color.clear)
+                Button("Try again") { Task { await load() } }
+                    .buttonStyle(AedrovaTextAction())
+                    .listRowBackground(Color.clear)
+            } else if !loaded {
+                ConversationListSkeleton()
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+            } else if rows.isEmpty {
+                ContentUnavailableView(direct ? "No messages yet" : "No channels yet",
+                                       systemImage: direct ? "bubble.left" : "number",
+                                       description: Text(direct ? "Tap the compose button to message a teammate."
+                                                                : "Channels you can read appear here."))
+                    .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    ForEach(rows) { conversation in
+                        conversationRow(conversation, direct: direct)
+                    }
+                    .onMove { source, destination in
+                        var moved = rows
+                        moved.move(fromOffsets: source, toOffset: destination)
+                        ConversationOrder.save(moved, user: user, workspace: workspace.id, direct: direct)
+                        if direct { directOrder = moved } else { channelOrder = moved }
+                    }
+                } header: {
+                    Text(direct ? "Direct messages" : "Channels").font(MobileType.label)
+                }
+            }
+        }
+        .aedrovaPanelRows()
+        .refreshable { await load() }
+    }
+
+    private func conversationRow(_ conversation: Conversation, direct: Bool) -> some View {
+        let title = conversation.title(user: user, people: people)
+        let count = unread[conversation.id, default: 0]
+        let isMuted = muted.contains(conversation.id)
+        return NavigationLink(value: ChatDestination(conversation: conversation)) {
+            HStack(spacing: 12) {
+                if direct {
+                    AedrovaInitials(name: title)
+                } else {
+                    AedrovaGlyph(symbol: "number", highlighted: true)
+                }
+                Text(title)
+                    .font(count > 0 ? MobileType.rowTitle.weight(.semibold) : MobileType.rowTitle)
+                    .foregroundStyle(MobileTheme.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if isMuted {
+                    Image(systemName: "bell.slash.fill")
+                        .font(.caption)
+                        .foregroundStyle(MobileTheme.muted)
+                        .accessibilityLabel("Muted")
+                }
+                if count > 0 && !isMuted {
+                    Text(count > 99 ? "99+" : String(count))
+                        .font(.caption.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(MobileTheme.accent, in: Capsule())
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: 44)
+        }
+        .listRowBackground(MobileTheme.surface)
+        .listRowSeparatorTint(MobileTheme.line)
+        .accessibilityValue(count > 0 ? "\(count) unread" : "")
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button { toggleRead(conversation, markRead: count > 0) } label: {
+                Label(count > 0 ? "Read" : "Unread",
+                      systemImage: count > 0 ? "envelope.open.fill" : "envelope.badge.fill")
+            }
+            .tint(MobileTheme.accent)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button { toggleMute(conversation, to: !isMuted) } label: {
+                Label(isMuted ? "Unmute" : "Mute", systemImage: isMuted ? "bell.fill" : "bell.slash.fill")
+            }
+            .tint(MobileTheme.secondary)
+        }
+    }
+
+    private func chat(_ route: ChatDestination) -> some View {
+        ChatView(store: store, user: user, workspace: workspace, conversation: route.conversation,
+                 people: people, parentID: route.parent, focusID: route.focus, focusSequence: route.sequence,
+                 sidebarVisible: false, syncRevision: syncRevision,
+                 onboardingGoal: visibleGuide, didRead: { Task { await refreshUnread() } })
+            .id(route)
+            .toolbar(.hidden, for: .tabBar)
+            .toolbar(.visible, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var channelUnread: Int {
+        orderedRows(direct: false).filter { !muted.contains($0.id) }.reduce(0) { $0 + unread[$1.id, default: 0] }
+    }
+
+    private var directUnread: Int {
+        orderedRows(direct: true).filter { !muted.contains($0.id) }.reduce(0) { $0 + unread[$1.id, default: 0] }
+    }
+
+    private func orderedRows(direct: Bool) -> [Conversation] {
+        let base = direct ? directOrder : channelOrder
+        return base.filter { conversation in
+            let peer = conversation.dmLow == user ? conversation.dmHigh : conversation.dmLow
+            return peer.map { !store.blockedPeople.contains($0) } != false
+        }
+    }
+
+    private func initials(_ name: String) -> String {
+        let value = name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init)
+            .joined().uppercased()
+        return value.isEmpty ? "?" : value
+    }
+
     private func select(_ route: ChatDestination) {
-        destination = route
-        setSidebar(false)
+        switch tab {
+        case .channels: channelsPath.append(route)
+        case .messages: messagesPath.append(route)
+        case .activity: activityPath.append(route)
+        case .search: searchPath.append(route)
+        case .you:
+            tab = route.conversation.isDirect ? .messages : .channels
+            if route.conversation.isDirect { messagesPath.append(route) } else { channelsPath.append(route) }
+        }
     }
 
     private func applyConversations(_ rows: [Conversation]) {
         conversations = rows
         loaded = true
-        if let current = destination, rows.contains(where: { $0.id == current.conversation.id }) { return }
-        let first = rows.first(where: { !$0.isDirect && $0.name.caseInsensitiveCompare("general") == .orderedSame })
-            ?? rows.first(where: { !$0.isDirect }) ?? rows.first
-        destination = first.map { ChatDestination(conversation: $0) }
-    }
-
-    private func action(_ section: Panel, icon: String, title: String) -> some View {
-        Button {
-            setSidebar(false)
-            panel = section
-        } label: {
-            VStack(spacing: 7) {
-                Image(systemName: icon).font(.body.weight(.medium)).accessibilityHidden(true)
-                Text(title).font(.subheadline.weight(.medium))
-            }
-            .multilineTextAlignment(.center)
-            .foregroundStyle(section == .newMessage ? MobileTheme.link : MobileTheme.ink)
-            .padding(.vertical, 12)
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, minHeight: 62)
-            .background(section == .newMessage ? MobileTheme.selection : MobileTheme.surface,
-                        in: RoundedRectangle(cornerRadius: 13))
-            .contentShape(.rect)
-        }
-        .buttonStyle(AedrovaPressStyle())
-        .accessibilityLabel(section.title)
-    }
-
-    @ViewBuilder private func section(_ name: String, direct: Bool) -> some View {
-        let rows = conversations.filter { conversation in
-            let peer = conversation.dmLow == user ? conversation.dmHigh : conversation.dmLow
-            return conversation.isDirect == direct && peer.map { !store.blockedPeople.contains($0) } != false
-        }
-        if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 9) {
-                Text(name).font(MobileType.label)
-                    .foregroundStyle(MobileTheme.secondary)
-                    .accessibilityAddTraits(.isHeader)
-                VStack(spacing: 4) {
-                    ForEach(rows) { conversation in
-                        let title = conversation.title(user: user, people: people)
-                        let selected = destination?.conversation.id == conversation.id
-                        let count = unread[conversation.id, default: 0]
-                        SwipeActionRow(actions: swipeActions(for: conversation, unreadCount: count),
-                                       onSwipe: { lastRowSwipe = .now }) {
-                        Button { select(ChatDestination(conversation: conversation)) } label: {
-                            HStack(spacing: 12) {
-                                if direct {
-                                    AedrovaInitials(name: title)
-                                } else {
-                                    AedrovaGlyph(symbol: "number", highlighted: true)
-                                }
-                                Text(title)
-                                    .font(count > 0 ? MobileType.rowTitle.weight(.semibold) : MobileType.rowTitle)
-                                    .multilineTextAlignment(.leading)
-                                    .foregroundStyle(MobileTheme.ink)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                if muted.contains(conversation.id) {
-                                    Image(systemName: "bell.slash.fill")
-                                        .font(.caption)
-                                        .foregroundStyle(MobileTheme.muted)
-                                        .accessibilityLabel("Muted")
-                                }
-                                if count > 0 {
-                                    Text(count > 99 ? "99+" : String(count))
-                                        .font(.caption.weight(.semibold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(MobileTheme.link)
-                                        .accessibilityHidden(true)
-                                } else if selected {
-                                    Image(systemName: "checkmark")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(MobileTheme.link)
-                                        .accessibilityHidden(true)
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .frame(minHeight: 52)
-                            .background(selected ? MobileTheme.selection : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 10))
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(AedrovaPressStyle())
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .accessibilityValue(count > 0 ? "\(count) unread" : "")
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-                .background(MobileTheme.surface, in: RoundedRectangle(cornerRadius: 15))
-            }
-        }
-    }
-
-    private struct UnreadRefresh: Equatable {
-        let scene: ScenePhase
-        let revision: Int
-    }
-
-    private func swipeActions(for conversation: Conversation, unreadCount: Int) -> [RowSwipeAction] {
-        let isMuted = muted.contains(conversation.id)
-        return [
-            RowSwipeAction(id: "mute", title: isMuted ? "Unmute" : "Mute",
-                           symbol: isMuted ? "bell.fill" : "bell.slash.fill",
-                           tint: MobileTheme.secondary) { toggleMute(conversation, to: !isMuted) },
-            RowSwipeAction(id: "read", title: unreadCount > 0 ? "Read" : "Unread",
-                           symbol: unreadCount > 0 ? "envelope.open.fill" : "envelope.badge.fill",
-                           tint: MobileTheme.accent) { toggleRead(conversation, markRead: unreadCount > 0) }
-        ]
+        channelOrder = ConversationOrder.apply(rows.filter { !$0.isDirect }, user: user,
+                                               workspace: workspace.id, direct: false)
+        directOrder = ConversationOrder.apply(rows.filter(\.isDirect), user: user,
+                                              workspace: workspace.id, direct: true)
     }
 
     private func toggleMute(_ conversation: Conversation, to value: Bool) {
@@ -537,7 +490,8 @@ struct ConversationList: View {
             if (error as? WorkspaceError)?.isAccessFailure == true {
                 store.cache.forget(workspace.id)
                 conversations = []
-                destination = nil
+                channelsPath = []
+                messagesPath = []
             }
             failure = message(for: error)
         }
@@ -582,6 +536,7 @@ private struct WorkspacePanel: View {
     let people: [UUID: String]
     let panel: ConversationList.Panel
     let syncRevision: Int
+    let embedded: Bool
     let open: (UUID, UUID?, UUID?, Int64?) async throws -> Void
     let openDM: (UUID) async throws -> Void
     @Environment(\.dismiss) private var dismiss
@@ -593,7 +548,12 @@ private struct WorkspacePanel: View {
     @State private var failure: String?
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if embedded { listBody } else { NavigationStack { listBody } }
+        }
+    }
+
+    private var listBody: some View {
             List {
                 if let failure { Text(failure).foregroundStyle(.secondary) }
                 if opening, let name = teammates.first(where: { $0.key == openingPerson })?.value {
@@ -654,14 +614,13 @@ private struct WorkspacePanel: View {
             .aedrovaPanelRows()
             .navigationTitle(panel.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .toolbar { if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } } }
             .modifier(PanelSearch(enabled: panel != .activity, query: $query))
             .task(id: query) { await load() }
             .onChange(of: syncRevision) { _, _ in
                 if panel == .activity { Task { await load() } }
             }
             .refreshable { await load() }
-        }
     }
 
     private var teammates: [(key: UUID, value: String)] {

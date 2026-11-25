@@ -3,9 +3,9 @@ import SwiftUI
 /// Brand gradients, picked by workspace so each one keeps its own color.
 enum WorkspacePalette {
     private static let sets: [(Color, Color)] = [
-        (Color(red: 0.18, green: 0.42, blue: 0.94), Color(red: 0.42, green: 0.35, blue: 0.88)),
-        (Color(red: 0.12, green: 0.62, blue: 0.58), Color(red: 0.18, green: 0.42, blue: 0.94)),
-        (Color(red: 0.48, green: 0.36, blue: 0.88), Color(red: 0.25, green: 0.33, blue: 0.85))
+        (Color(red: 0.13, green: 0.40, blue: 0.96), Color(red: 0.07, green: 0.27, blue: 0.78)),
+        (Color(red: 0.07, green: 0.58, blue: 0.62), Color(red: 0.10, green: 0.36, blue: 0.80)),
+        (Color(red: 0.20, green: 0.26, blue: 0.38), Color(red: 0.09, green: 0.12, blue: 0.22))
     ]
 
     static func gradient(for id: UUID) -> LinearGradient {
@@ -42,7 +42,7 @@ struct WorkspaceAmbience: View {
             MobileTheme.canvas
             RadialGradient(colors: [Color(red: 0.30, green: 0.50, blue: 0.98).opacity(0.20), .clear],
                            center: .topLeading, startRadius: 0, endRadius: 360)
-            RadialGradient(colors: [Color(red: 0.55, green: 0.42, blue: 0.95).opacity(0.16), .clear],
+            RadialGradient(colors: [Color(red: 0.25, green: 0.78, blue: 0.78).opacity(0.14), .clear],
                            center: .topTrailing, startRadius: 0, endRadius: 320)
         }
         .ignoresSafeArea()
@@ -105,7 +105,7 @@ struct WorkspaceHeroCard: View {
             .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: 28))
             .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(.white.opacity(0.22), lineWidth: 1))
-            .shadow(color: Color(red: 0.2, green: 0.3, blue: 0.9).opacity(0.28), radius: 22, y: 12)
+            .shadow(color: Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.28), radius: 22, y: 12)
             .contentShape(.rect)
         }
         .buttonStyle(AedrovaPressStyle())
