@@ -29,7 +29,8 @@ struct AedrovaApp: App {
             }
             .overlay { LaunchCover() }
             .tint(MobileTheme.accent)
-            .preferredColorScheme(mobileColorScheme(appearance))
+            .onAppear { applyMobileAppearance(appearance) }
+            .onChange(of: appearance) { _, value in applyMobileAppearance(value) }
             .background {
                 if store.user != nil && hideInSwitcher { WorkspacePrivacyCover() }
             }
@@ -365,6 +366,8 @@ private struct WorkspaceList: View {
     @State private var justOnboarded: UUID?
     @State private var onboardingWorkspace: Workspace?
     @State private var onboardingSelection: (Workspace, MobileOnboardingGoal)?
+    @AppStorage("aedrova.askedNotifications") private var askedNotifications = false
+    @State private var askingNotifications = false
 
     var body: some View {
         ScrollView {
@@ -466,6 +469,11 @@ private struct WorkspaceList: View {
         .refreshable { await load() }
         .task { await load() }
         .sheet(isPresented: $showingAccount) { AccountSettingsSheet(store: store) }
+        .sheet(isPresented: $askingNotifications) {
+            NotificationsAsk { askedNotifications = true; askingNotifications = false }
+                .presentationDetents([.medium, .large])
+        }
+        .task(id: loaded) { await askForNotificationsOnce() }
         .sheet(item: $setup, onDismiss: openOnboardedWorkspace) { step in
             WorkspaceSetupSheet(api: store.api, knownWorkspaces: Set(workspaces.map(\.id)),
                                 didLoad: { workspaces = $0; loaded = true; error = nil },
@@ -530,6 +538,13 @@ private struct WorkspaceList: View {
         } else {
             enterWorkspace(workspace)
         }
+    }
+
+    /// People who signed in before the ask existed get it once, here, when nothing else is open.
+    private func askForNotificationsOnce() async {
+        guard loaded, !store.isDemo, !askedNotifications, onboardingWorkspace == nil, setup == nil else { return }
+        await PushCoordinator.shared.refresh()
+        if PushCoordinator.shared.status == .notDetermined { askingNotifications = true } else { askedNotifications = true }
     }
 
     private func finishGoalSelection() {

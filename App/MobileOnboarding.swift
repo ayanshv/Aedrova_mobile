@@ -66,6 +66,46 @@ struct WorkspaceSetupEntry: View {
     }
 }
 
+/// The first setup screen: one idea, centred, with the two ways in at the bottom.
+struct ZenWelcome: View {
+    let select: (WorkspaceSetup) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 40)
+            VStack(spacing: 16) {
+                AedrovaLockup().padding(.bottom, 10)
+                Text("Bring your team together")
+                    .font(MobileType.screenTitle)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Start a workspace, or join one with a teammate’s invite code.")
+                    .font(.subheadline)
+                    .foregroundStyle(MobileTheme.muted)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: 360)
+            Spacer(minLength: 40)
+            VStack(spacing: 6) {
+                Button { select(.create) } label: {
+                    Text("Create a workspace").frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .aedrovaPrimaryButton()
+                Button { select(.join) } label: {
+                    Text("I have an invite code").frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(MobileTheme.link)
+            }
+            .controlSize(.large)
+            .frame(maxWidth: 440)
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 struct WorkspaceSetupSheet: View {
     let api: WorkspaceAPI
     let knownWorkspaces: Set<UUID>
@@ -84,20 +124,20 @@ struct WorkspaceSetupSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                Group {
-                    if step == .choose {
-                        WorkspaceSetupEntry { step = $0 }
-                    } else {
+            Group {
+                if step == .choose {
+                    ZenWelcome { step = $0 }
+                } else {
+                    ScrollView {
                         form
+                            .frame(maxWidth: 500)
+                            .padding(22)
+                            .frame(maxWidth: .infinity)
                     }
+                    .scrollBounceBehavior(.basedOnSize)
                 }
-                .frame(maxWidth: 500)
-                .padding(22)
-                .frame(maxWidth: .infinity)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .navigationTitle(step.title)
+            .navigationTitle(step == .choose ? "" : step.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if step != .choose && !shouldCheck && !working {
@@ -116,7 +156,7 @@ struct WorkspaceSetupSheet: View {
                         .disabled(working)
                 }
             }
-            .aedrovaScreen()
+            .aedrovaZen()
         }
         .tint(MobileTheme.accent)
         .interactiveDismissDisabled(working)
@@ -300,8 +340,28 @@ enum MobileOnboardingGoal: String, CaseIterable, Identifiable {
 struct MobileGoalSheet: View {
     let workspace: Workspace
     let select: (MobileOnboardingGoal) -> Void
+    @State private var push = PushCoordinator.shared
+    @State private var chosen: MobileOnboardingGoal?
+    @State private var asking = false
 
     var body: some View {
+        Group {
+            if let chosen { notificationsStep(chosen) } else { goalsStep }
+        }
+        .aedrovaZen()
+        .task { await push.refresh() }
+    }
+
+    /// Asked once, at the end, with the reason, so the system prompt isn't a surprise.
+    private func notificationsStep(_ goal: MobileOnboardingGoal) -> some View {
+        NotificationsAsk { select(goal) }
+    }
+
+    private func pick(_ goal: MobileOnboardingGoal) {
+        if push.status == .notDetermined && goal != .skipped { chosen = goal } else { select(goal) }
+    }
+
+    private var goalsStep: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -318,25 +378,25 @@ struct MobileGoalSheet: View {
                         .font(.subheadline)
                         .foregroundStyle(MobileTheme.muted)
                     ForEach([MobileOnboardingGoal.catchUp, .build, .explore]) { goal in
-                        Button { select(goal) } label: {
+                        Button { pick(goal) } label: {
                             HStack(spacing: 12) {
-                                AedrovaGlyph(symbol: goal.icon, highlighted: true)
+                                AedrovaGlyph(symbol: goal.icon)
                                 Text(goal.title).font(.headline)
                                 Spacer(minLength: 0)
                                 Image(systemName: "chevron.forward")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(MobileTheme.muted)
+                                    .foregroundStyle(MobileTheme.accent)
                                     .accessibilityHidden(true)
                             }
                             .padding(10)
-                            .frame(minHeight: 52)
-                            .background(MobileTheme.surface, in: RoundedRectangle(cornerRadius: 13))
+                            .frame(minHeight: 56)
+                            .aedrovaGlass(RoundedRectangle(cornerRadius: 18))
                             .contentShape(.rect)
                         }
                         .buttonStyle(AedrovaPressStyle())
                         .accessibilityHint(goal.detail)
                     }
-                    Button("Skip for now") { select(.skipped) }
+                    Button("Skip for now") { pick(.skipped) }
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(MobileTheme.link)
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -347,7 +407,6 @@ struct MobileGoalSheet: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .aedrovaScreen()
     }
 }
 
@@ -393,5 +452,59 @@ struct FirstWorkspaceGuide: View {
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
         .background(MobileTheme.surface)
+    }
+}
+
+
+/// Explains why alerts are useful, then asks. Used at the end of workspace onboarding and
+/// once for people who signed in before the ask existed.
+struct NotificationsAsk: View {
+    let done: () -> Void
+    @State private var push = PushCoordinator.shared
+    @State private var asking = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 40)
+            VStack(spacing: 16) {
+                AedrovaGlyph(symbol: "bell", size: 56)
+                Text("Hear about what matters")
+                    .font(MobileType.screenTitle)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Get an alert for mentions, direct messages and replies. Alerts never include message text.")
+                    .font(.subheadline)
+                    .foregroundStyle(MobileTheme.muted)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: 360)
+            Spacer(minLength: 40)
+            VStack(spacing: 6) {
+                Button {
+                    asking = true
+                    Task {
+                        await push.turnOn()
+                        asking = false
+                        done()
+                    }
+                } label: {
+                    Text("Turn on notifications").frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .aedrovaPrimaryButton()
+                .disabled(asking)
+                Button { done() } label: {
+                    Text("Not now").frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(MobileTheme.link)
+                .disabled(asking)
+            }
+            .controlSize(.large)
+            .frame(maxWidth: 440)
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .aedrovaZen()
     }
 }

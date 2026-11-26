@@ -100,7 +100,7 @@ struct MobileProfileSetup: View {
             .frame(maxWidth: 500)
             .frame(maxWidth: .infinity)
         }
-        .aedrovaScreen()
+        .aedrovaZen()
         .task {
             name = profile.displayName ?? ""
             username = profile.username ?? ""

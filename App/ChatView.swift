@@ -864,7 +864,7 @@ struct ChatView: View {
                 Text(displayAuthor(row))
                     .font(MobileType.label)
                     .foregroundStyle(MobileTheme.secondary)
-                    .padding(.leading, 40)
+                    .padding(.leading, 36)
             }
             HStack(alignment: .bottom, spacing: 8) {
                 if own {
@@ -903,11 +903,11 @@ struct ChatView: View {
             }
             if row.pending {
                 Text("Sending").font(MobileType.meta).foregroundStyle(MobileTheme.muted)
-                    .padding(.horizontal, own ? 4 : 40)
+                    .padding(.horizontal, own ? 4 : 36)
             } else if last, row.createdAt != .distantPast {
                 Text(row.createdAt, style: .time)
                     .font(MobileType.meta).foregroundStyle(MobileTheme.muted)
-                    .padding(.horizontal, own ? 4 : 40)
+                    .padding(.horizontal, own ? 4 : 36)
             }
         }
         .frame(maxWidth: .infinity, alignment: own ? .trailing : .leading)

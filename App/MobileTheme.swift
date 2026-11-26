@@ -47,6 +47,13 @@ extension View {
             .toolbarBackground(.visible, for: .navigationBar)
     }
 
+    /// The calm full-screen backdrop used by setup: the canvas with a soft blue and teal glow.
+    func aedrovaZen() -> some View {
+        foregroundStyle(MobileTheme.ink)
+            .background { ZenBackdrop() }
+            .toolbarBackground(.hidden, for: .navigationBar)
+    }
+
     /// Rounded, inset groups on the tinted canvas, like the system Settings app.
     func aedrovaGroupedRows() -> some View {
         listStyle(.insetGrouped)
@@ -197,5 +204,23 @@ struct AedrovaActivityDots: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+
+/// Blue from the top left and teal from the top right, stronger in dark mode.
+struct ZenBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        ZStack(alignment: .top) {
+            MobileTheme.canvas
+            RadialGradient(colors: [Color(red: 0.30, green: 0.50, blue: 0.98).opacity(dark ? 0.20 : 0.16), .clear],
+                           center: .topLeading, startRadius: 0, endRadius: 420)
+            RadialGradient(colors: [Color(red: 0.25, green: 0.78, blue: 0.78).opacity(dark ? 0.14 : 0.12), .clear],
+                           center: .topTrailing, startRadius: 0, endRadius: 380)
+        }
+        .ignoresSafeArea()
     }
 }

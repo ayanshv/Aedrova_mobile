@@ -55,6 +55,18 @@ func mobileColorScheme(_ value: String) -> ColorScheme? {
     }
 }
 
+/// Applies the choice to every window so open sheets change too, and System truly goes back to the iPhone.
+@MainActor func applyMobileAppearance(_ value: String) {
+    let style: UIUserInterfaceStyle = switch value {
+    case "light": .light
+    case "dark": .dark
+    default: .unspecified
+    }
+    for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+        for window in scene.windows { window.overrideUserInterfaceStyle = style }
+    }
+}
+
 struct AppSettingsView<Muted: View>: View {
     let store: WorkspaceStore
     @ViewBuilder let muted: () -> Muted
