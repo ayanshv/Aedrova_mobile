@@ -114,6 +114,7 @@ struct ChatView: View {
     @State private var atEnd = false
     @State private var readCursor: Int64?
     @State private var unreadBoundary: Int64?
+    @State private var unreadLineSeen = false
     @State private var incoming = 0
     @State private var repeatRefresh = false
     @State private var jumpRequested = false
@@ -165,10 +166,7 @@ struct ChatView: View {
                                     .accessibilityAddTraits(.isHeader)
                             }
                             if row.id == unreadID {
-                                Label("New messages", systemImage: "circle.fill")
-                                    .font(MobileType.label)
-                                    .foregroundStyle(MobileTheme.link)
-                                    .padding(.vertical, 8)
+                                UnreadLine().id("unread-line").onAppear { unreadLineSeen = true }
                             }
                             let grouped = groupsWithPrevious(index, in: messages, unreadID: unreadID)
                             messageRow(row, grouped: grouped,
@@ -206,6 +204,25 @@ struct ChatView: View {
                 .trackChatEnd { visible in
                     atEnd = visible
                     if visible { incoming = 0 }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if firstUnread != nil && !unreadLineSeen {
+                        Button {
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                                scroll.scrollTo("unread-line", anchor: .top)
+                            }
+                        } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(MobileTheme.link)
+                                .frame(width: 36, height: 36)
+                                .aedrovaGlass(Circle(), interactive: true)
+                        }
+                        .buttonStyle(AedrovaPressStyle())
+                        .padding(12)
+                        .accessibilityLabel("Jump to first unread message")
+                        .transition(.opacity)
+                    }
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if !atEnd && !rows.isEmpty && !showingEarlier {
@@ -956,7 +973,10 @@ struct ChatView: View {
         do {
             if store.isDemo {
                 if let parentID { savedRows = store.demoMessages[parentID] ?? [] }
-                else { savedRows = Demo.rootRows(conversation, store: store) }
+                else {
+                    savedRows = Demo.rootRows(conversation, store: store)
+                    if conversation.name == "launch" { unreadBoundary = 6 }
+                }
             } else if showingEarlier, let focusSequence {
                 let upperBound = focusSequence == Int64.max ? focusSequence : focusSequence + 1
                 let messages = try await store.api.messages(conversation: conversation.id,
@@ -1217,6 +1237,24 @@ private extension View {
     }
 }
 
+/// A hairline either side of a quiet label, between what you have seen and what you have not.
+private struct UnreadLine: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Rectangle().fill(MobileTheme.link.opacity(0.35)).frame(height: 1)
+            Text("New messages")
+                .font(.system(.caption, weight: .semibold))
+                .foregroundStyle(MobileTheme.link)
+                .fixedSize()
+            Rectangle().fill(MobileTheme.link.opacity(0.35)).frame(height: 1)
+        }
+        .padding(.top, 16).padding(.bottom, 6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("New messages")
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 private struct ChatEndVisible: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
@@ -1251,10 +1289,18 @@ enum Demo {
                           createdAt: Date.now)]
         }
         if conversation.name == "launch" {
-            return [
-                .init(id: UUID(), author: "Jamie", body: "The release candidate is ready. I’ve added the install checks to the handoff.", createdAt: .now.addingTimeInterval(-420)),
-                .init(id: UUID(), author: "Maya", body: "Mac smoke check passed. I’m taking the Windows install next.", createdAt: .now.addingTimeInterval(-240)),
-                .init(id: UUID(), author: "Aedrova", body: "The remaining items are clean Windows install and download-link verification.", createdAt: .now.addingTimeInterval(-120), agent: true)
+            let earlier = [
+                "Kickoff notes are in the doc.", "Design review moved to Thursday.",
+                "Copy for the welcome screen is final.", "I’ll draft the install guide.",
+                "Staging build is green.", "Pricing page is approved."
+            ].enumerated().map { index, text in
+                ChatView.Row(id: UUID(), author: index.isMultiple(of: 2) ? "Jamie" : "Maya", body: text,
+                             createdAt: .now.addingTimeInterval(-3600 + Double(index) * 300), sequence: Int64(index + 1))
+            }
+            return earlier + [
+                .init(id: UUID(), author: "Jamie", body: "The release candidate is ready. I’ve added the install checks to the handoff.", createdAt: .now.addingTimeInterval(-420), sequence: 7),
+                .init(id: UUID(), author: "Maya", body: "Mac smoke check passed. I’m taking the Windows install next.", createdAt: .now.addingTimeInterval(-240), sequence: 8),
+                .init(id: UUID(), author: "Aedrova", body: "The remaining items are clean Windows install and download-link verification.", createdAt: .now.addingTimeInterval(-120), agent: true, sequence: 9)
             ]
         }
         return [
