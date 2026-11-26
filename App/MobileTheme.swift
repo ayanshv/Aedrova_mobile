@@ -75,7 +75,8 @@ extension View {
     @ViewBuilder func aedrovaGlass<S: InsettableShape>(_ shape: S, tint: Color? = nil,
                                              interactive: Bool = false) -> some View {
         if #available(iOS 26, *) {
-            glassEffect(glass(tint: tint, interactive: interactive), in: shape)
+            modifier(GlassGloss(shape: shape))
+                .glassEffect(glass(tint: tint, interactive: interactive), in: shape)
         } else {
             background(MobileTheme.canvas, in: shape)
                 .overlay { shape.strokeBorder(MobileTheme.line, lineWidth: 1) }
@@ -89,6 +90,39 @@ extension View {
     /// Chrome that floats over content on iOS 26 and stays a solid bar before it.
     @ViewBuilder func aedrovaBarBackground() -> some View {
         if #available(iOS 26, *) { self } else { background(MobileTheme.surface) }
+    }
+}
+
+/// Dark surfaces give the system glass little light to catch, so dark mode adds its own:
+/// a sheen from the top edge and a bright rim. Light mode is left to the system.
+private struct GlassGloss<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let dark = scheme == .dark
+        // The sheen sits over the content, since tiles paint their own fill underneath the glass.
+        content
+            .overlay {
+                shape.fill(LinearGradient(stops: [
+                    .init(color: .white.opacity(0.17), location: 0),
+                    .init(color: .white.opacity(0.06), location: 0.45),
+                    .init(color: .white.opacity(0.02), location: 0.7),
+                    .init(color: .white.opacity(0.08), location: 1)
+                ], startPoint: .top, endPoint: .bottom))
+                .opacity(dark ? 1 : 0)
+                .allowsHitTesting(false)
+            }
+            .overlay {
+                shape.strokeBorder(LinearGradient(stops: [
+                    .init(color: .white.opacity(0.55), location: 0),
+                    .init(color: .white.opacity(0.10), location: 0.4),
+                    .init(color: .white.opacity(0.06), location: 0.65),
+                    .init(color: .white.opacity(0.30), location: 1)
+                ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                .opacity(dark ? 1 : 0)
+                .allowsHitTesting(false)
+            }
     }
 }
 

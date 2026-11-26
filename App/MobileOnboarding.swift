@@ -49,6 +49,7 @@ struct WorkspaceSetupEntry: View {
             VStack(spacing: 6) {
                 Button { select(.create) } label: {
                     Label("Create a workspace", systemImage: "plus")
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.borderedProminent)
@@ -88,7 +89,7 @@ struct ZenWelcome: View {
             Spacer(minLength: 40)
             VStack(spacing: 6) {
                 Button { select(.create) } label: {
-                    Text("Create a workspace").frame(maxWidth: .infinity, minHeight: 34)
+                    Text("Create a workspace").foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .aedrovaPrimaryButton()
                 Button { select(.join) } label: {
@@ -488,7 +489,7 @@ struct NotificationsAsk: View {
                         done()
                     }
                 } label: {
-                    Text("Turn on notifications").frame(maxWidth: .infinity, minHeight: 34)
+                    Text("Turn on notifications").foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .aedrovaPrimaryButton()
                 .disabled(asking)
@@ -506,5 +507,91 @@ struct NotificationsAsk: View {
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .aedrovaZen()
+    }
+}
+
+/// The workspace guide: the desktop tour's nine cards, in the same order, worded for the phone.
+struct TourStep {
+    let title: String
+    let text: String
+    var tab: ConversationList.Tab = .channels
+
+    static let all: [TourStep] = [
+        .init(title: "Your workspaces", text: "Switch teams, or start a new one, from the back arrow."),
+        .init(title: "Share your join code", text: "Give teammates a code to join. Owners and admins find it under You.", tab: .you),
+        .init(title: "Buds", text: "AI teammates with a role. Add them on Mac or Windows."),
+        .init(title: "Channels", text: "One place for each topic. Direct messages sit under Messages."),
+        .init(title: "Mention @Aedrova", text: "Say what to build on Mac or Windows. Read its updates here."),
+        .init(title: "You set the access", text: "Ask first, approve safe steps, or allow everything. Set it on desktop."),
+        .init(title: "Project, Work, Files", text: "Connect a folder, follow builds and find uploads on desktop."),
+        .init(title: "Your AI allowance", text: "See what’s left for the next 5 hours on Mac or Windows."),
+        .init(title: "Settings and help", text: "Appearance, notifications and this tour, any time, under You.", tab: .you)
+    ]
+
+    static func seenKey(_ user: UUID) -> String { "aedrova.tour.v1.\(user.uuidString)" }
+}
+
+/// Dims the workspace and explains one part of it at a time.
+struct WorkspaceTour: View {
+    let index: Int
+    let show: (Int) -> Void
+    let finish: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let step = TourStep.all[index]
+        let last = index == TourStep.all.count - 1
+        ZStack(alignment: .bottom) {
+            // Taps stop here, so the card is the only thing to press.
+            Color.black.opacity(0.42).ignoresSafeArea().contentShape(.rect).onTapGesture {}
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    HStack(spacing: 6) {
+                        ForEach(0..<TourStep.all.count, id: \.self) { dot in
+                            Capsule()
+                                .fill(dot == index ? MobileTheme.accent : MobileTheme.line)
+                                .frame(width: dot == index ? 18 : 6, height: 6)
+                        }
+                    }
+                    .accessibilityElement()
+                    .accessibilityLabel("Step \(index + 1) of \(TourStep.all.count)")
+                    Spacer()
+                    Button("Skip", action: finish)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(MobileTheme.muted)
+                        .frame(minWidth: 44, minHeight: 36)
+                }
+                Text(step.title).font(MobileType.workspaceTitle).accessibilityAddTraits(.isHeader)
+                Text(step.text).font(.subheadline).foregroundStyle(MobileTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Back") { show(index - 1) }
+                        .buttonStyle(AedrovaTextAction())
+                        .disabled(index == 0)
+                        .opacity(index == 0 ? 0.4 : 1)
+                    Spacer()
+                    Button { last ? finish() : show(index + 1) } label: {
+                        Text(last ? "Done" : "Next").font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 22)
+                            .frame(minHeight: 44)
+                            .background(MobileTheme.accent, in: Capsule())
+                    }
+                    .buttonStyle(AedrovaPressStyle())
+                }
+                .padding(.top, 6)
+            }
+            .padding(18)
+            .frame(maxWidth: 420)
+            .background(MobileTheme.surface, in: RoundedRectangle(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(MobileTheme.line.opacity(0.8), lineWidth: 1))
+            .shadow(color: .black.opacity(0.25), radius: 24, y: 10)
+            .foregroundStyle(MobileTheme.ink)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 70)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: index)
+        }
+        .accessibilityAddTraits(.isModal)
     }
 }

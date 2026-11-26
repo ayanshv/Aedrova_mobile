@@ -65,6 +65,7 @@ struct ConversationList: View {
     @State private var guideDismissed = false
     @State private var muted: Set<UUID> = []
     @State private var showingTeamInvite = false
+    @State private var tourStep: Int?
     @AppStorage(MobileSettingKey.unreadBadges) private var showBadges = true
     @State private var push = PushCoordinator.shared
     @State private var channelOrder: [Conversation] = []
@@ -143,6 +144,26 @@ struct ConversationList: View {
             TeamInviteSheet(api: store.api, workspace: workspace)
         }
         .sheet(isPresented: $showingAccount) { AccountSettingsSheet(store: store) }
+        .overlay {
+            if let tourStep {
+                WorkspaceTour(index: tourStep, show: showTour, finish: finishTour)
+            }
+        }
+        .task {
+            // The guide opens by itself the first time this account enters a workspace on this iPhone.
+            if !UserDefaults.standard.bool(forKey: TourStep.seenKey(user)) { showTour(0) }
+        }
+    }
+
+    private func showTour(_ index: Int) {
+        tourStep = index
+        tab = TourStep.all[index].tab
+    }
+
+    private func finishTour() {
+        tourStep = nil
+        tab = .channels
+        UserDefaults.standard.set(true, forKey: TourStep.seenKey(user))
     }
 
     // MARK: Tabs
@@ -266,6 +287,9 @@ struct ConversationList: View {
                 }
                 .listRowBackground(MobileTheme.surface)
                 Section("Help") {
+                    Button { showTour(0) } label: {
+                        Label("Explore Aedrova", systemImage: "map")
+                    }
                     Link(destination: URL(string: "https://aedrova.com/support")!) {
                         Label("Help center", systemImage: "questionmark.circle")
                     }
