@@ -342,6 +342,16 @@ actor WorkspaceAPI {
         return true
     }
 
+    struct BetaAccess: Decodable {
+        let gate: Bool
+        let allowed: Bool
+    }
+
+    /// Asked right after sign-in. A database without the invited-beta gate has no such function, so treat that as open.
+    func betaAccess() async -> BetaAccess {
+        (try? await rpc("beta_access_status", body: [:])) ?? BetaAccess(gate: false, allowed: true)
+    }
+
     func reportChatMessage(_ message: UUID, reason: String) async throws -> UUID {
         try await rpc("report_chat_message", body: ["p_message": message.uuidString, "p_reason": reason])
     }

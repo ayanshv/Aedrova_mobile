@@ -153,6 +153,8 @@ final class WorkspaceStore {
     }
     var notice: String?
     var signingIn = false
+    /// True after sign-in when the account's email is not on the invited-beta list.
+    var betaBlocked = false
     private(set) var signingOut = false
     var isDemo = false
     var onboardingGoals: [UUID: MobileOnboardingGoal] = [:]
@@ -206,12 +208,18 @@ final class WorkspaceStore {
         guard !signingIn, !signingOut else { return }
         signingIn = true
         notice = nil
+        betaBlocked = false
         defer { signingIn = false }
         do {
             let request = try await api.authorization(provider: provider)
             let callback = try await browser.authenticate(using: request.url,
                                                           callbackURLScheme: WorkspaceAPI.callback.scheme!)
             user = try await api.exchange(callback, verifier: request.verifier, provider: provider)
+            let access = await api.betaAccess()
+            if access.gate && !access.allowed {
+                signOut()
+                betaBlocked = true
+            }
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return
         } catch let error as WorkspaceError {
@@ -308,6 +316,7 @@ private struct SignInView: View {
             }
             .opacity(brandVisible || reduceMotion ? 1 : 0)
             Spacer(minLength: 28)
+            if store.betaBlocked { BetaListNotice().padding(.bottom, 20) }
             VStack(spacing: 12) {
                 Button { Task { await store.signIn("google", using: browser) } } label: {
                     HStack(spacing: 10) {
@@ -348,6 +357,22 @@ private struct SignInView: View {
         .frame(maxWidth: 400)
         .padding(28)
         .safeAreaPadding(.bottom, 12)
+    }
+}
+
+/// Shown on the sign-in screen when the account is signed in but its email is not on the invited-beta list.
+private struct BetaListNotice: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            AedrovaGlyph(symbol: "lock", size: 44)
+            Text("Not on the list yet").font(.headline)
+            Text("Aedrova is in a private beta, and this email isn’t on the list. Ask the team to add you, then sign in again. If you used Hide My Email, sign in with Google or another email instead.")
+                .font(.footnote)
+                .foregroundStyle(MobileTheme.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 
