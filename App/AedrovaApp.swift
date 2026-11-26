@@ -214,11 +214,14 @@ final class WorkspaceStore {
             let request = try await api.authorization(provider: provider)
             let callback = try await browser.authenticate(using: request.url,
                                                           callbackURLScheme: WorkspaceAPI.callback.scheme!)
-            user = try await api.exchange(callback, verifier: request.verifier, provider: provider)
+            let account = try await api.exchange(callback, verifier: request.verifier, provider: provider)
             let access = await api.betaAccess()
             if access.gate && !access.allowed {
-                signOut()
+                // Turn the account away before the app loads anything for it.
+                _ = await api.beginSignOut()
                 betaBlocked = true
+            } else {
+                user = account
             }
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return
