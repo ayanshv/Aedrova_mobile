@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+<!-- The app only uses standard HTTPS, so it is exempt from export documentation. -->
+<key>ITSAppUsesNonExemptEncryption</key><false/>
 <key>CFBundleURLTypes</key><array><dict>
 <key>CFBundleURLName</key><string>com.aedrova.desktop</string>
 <key>CFBundleURLSchemes</key><array><string>com.aedrova.mobile</string></array>
